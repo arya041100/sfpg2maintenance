@@ -13,6 +13,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
+import { auth } from '../firebase';
 import {
   ADMIN_EMAILS,
   db,
@@ -29,6 +30,51 @@ const REPORTS_QUERY_LIMIT = 200;
 export function isAdminUser(email?: string | null, emailVerified?: boolean): boolean {
   if (!email || !emailVerified) return false;
   return ADMIN_EMAILS.includes(email.trim().toLowerCase());
+}
+
+export function getReadableFirestoreError(error: unknown, fallback: string): string {
+  let raw = error instanceof Error ? error.message : String(error ?? '');
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.error === 'string') {
+      raw = parsed.error;
+    }
+  } catch {
+    // raw is plain message
+  }
+  const lower = raw.toLowerCase();
+  if (lower.includes('permission') || lower.includes('permission-denied')) {
+    if (auth.currentUser && !auth.currentUser.emailVerified) {
+      return 'Email belum terverifikasi. Klik link verifikasi di email Anda lalu tekan "Cek Status".';
+    }
+    return `Izin database ditolak: ${raw}. Coba keluar lalu masuk ulang.`;
+  }
+  if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+    return 'Koneksi ke Firestore terputus atau diblokir jaringan. Coba cek koneksi internet.';
+  }
+  if (lower.includes('quota') || lower.includes('resource-exhausted')) {
+    return 'Kuota harian database Firestore tercapai. Silakan coba lagi besok.';
+  }
+  if (lower.includes('not-found')) {
+    return 'Dokumen laporan tidak ditemukan di database.';
+  }
+  return raw ? `${fallback} (${raw})` : fallback;
+}
+
+async function ensureFreshTokenOnWrite(): Promise<void> {
+  const current = auth.currentUser;
+  if (!current) return;
+  try {
+    const tokenResult = await current.getIdTokenResult();
+    if (!tokenResult.claims.email_verified) {
+      await current.reload();
+      if (auth.currentUser?.emailVerified) {
+        await auth.currentUser.getIdToken(true);
+      }
+    }
+  } catch {
+    // Proceed and let Firestore surface the real error if any
+  }
 }
 
 function sanitizeId(raw: string, fallbackPrefix = 'RPT'): string {
@@ -263,6 +309,7 @@ export async function saveReportToFirestore(
   ownerId: string,
   isEdit: boolean
 ): Promise<void> {
+  await ensureFreshTokenOnWrite();
   const safeId = sanitizeId(report.id);
   const docRef = doc(db, REPORTS_COLLECTION, safeId);
   const path = `${REPORTS_COLLECTION}/${safeId}`;
@@ -296,6 +343,7 @@ export async function saveReportToFirestore(
 }
 
 export async function deleteReportFromFirestore(reportId: string): Promise<void> {
+  await ensureFreshTokenOnWrite();
   const safeId = sanitizeId(reportId);
   const path = `${REPORTS_COLLECTION}/${safeId}`;
   try {
@@ -308,6 +356,7 @@ export async function deleteReportFromFirestore(reportId: string): Promise<void>
 export async function seedStarterReportsToFirestore(
   ownerId: string
 ): Promise<number> {
+  await ensureFreshTokenOnWrite();
   // Explicit user-triggered seed capped at 10 docs per quota guidelines
   const batch = writeBatch(db);
   const subset = SEED_REPORTS.slice(0, 10);

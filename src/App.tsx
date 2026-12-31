@@ -3,6 +3,7 @@ import {
   Menu,
   Plus,
   CheckCircle2,
+  AlertCircle,
   Loader2,
   MailWarning,
   Database,
@@ -19,6 +20,7 @@ import {
   buildUserSession,
   deleteReportFromFirestore,
   ensureUserProfile,
+  getReadableFirestoreError,
   saveReportToFirestore,
   seedStarterReportsToFirestore,
   subscribeReports,
@@ -51,7 +53,7 @@ export function App() {
   const [tableInitialYear, setTableInitialYear] = useState<string>('ALL');
   const [tableKey, setTableKey] = useState<number>(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [selectedDateIso, setSelectedDateIso] = useState<string>(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
@@ -114,12 +116,13 @@ export function App() {
   }, [authReady, firebaseUser?.uid, firebaseUser?.emailVerified]);
 
   useEffect(() => {
-    if (!toastMessage) return;
-    const timer = window.setTimeout(() => setToastMessage(null), 3500);
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), toast.type === 'error' ? 5500 : 3500);
     return () => window.clearTimeout(timer);
-  }, [toastMessage]);
+  }, [toast]);
 
-  const showToast = (msg: string) => setToastMessage(msg);
+  const showToast = (msg: string, type: 'success' | 'error' = 'success') =>
+    setToast({ message: msg, type });
 
   const handleLogout = async () => {
     try {
@@ -127,43 +130,64 @@ export function App() {
       setActivePage('dashboard');
     } catch (err) {
       console.error('Sign out error:', err);
-      showToast('Gagal keluar dari akun. Silakan coba lagi.');
+      showToast('Gagal keluar dari akun. Silakan coba lagi.', 'error');
     }
   };
 
   const handleSaveReport = async (report: MaintenanceReport, isEdit: boolean) => {
     if (!firebaseUser) return;
-    if (!firebaseUser.emailVerified) {
-      showToast('Verifikasi email Anda terlebih dahulu sebelum menyimpan ke cloud.');
-      return;
-    }
     try {
+      await firebaseUser.reload();
+      const freshUser = auth.currentUser;
+      if (freshUser && freshUser.emailVerified && !user?.emailVerified) {
+        await freshUser.getIdToken(true);
+        setFirebaseUser(freshUser);
+        setUser(buildUserSession(freshUser));
+      }
+      if (freshUser && !freshUser.emailVerified) {
+        showToast(
+          'Verifikasi email Anda terlebih dahulu sebelum menyimpan ke cloud.',
+          'error'
+        );
+        return;
+      }
       await saveReportToFirestore(report, firebaseUser.uid, isEdit);
       showToast(
         isEdit
           ? `Perubahan laporan ${report.noSpk || report.id} berhasil disinkronkan.`
-          : `Laporan baru ${report.noSpk || report.id} berhasil disimpan ke cloud.`
+          : `Laporan baru ${report.noSpk || report.id} berhasil disimpan ke cloud.`,
+        'success'
       );
       setEditingReport(null);
       setActivePage('data');
     } catch (err) {
       console.error('Save report error:', err);
-      showToast('Gagal menyimpan laporan ke database. Periksa koneksi atau verifikasi email.');
+      showToast(
+        getReadableFirestoreError(err, 'Gagal menyimpan laporan ke database.'),
+        'error'
+      );
     }
   };
 
   const handleDeleteReport = async (id: string) => {
-    if (!firebaseUser || !firebaseUser.emailVerified) {
-      showToast('Verifikasi email Anda terlebih dahulu sebelum menghapus laporan.');
+    if (!firebaseUser) return;
+    if (!firebaseUser.emailVerified) {
+      showToast(
+        'Verifikasi email Anda terlebih dahulu sebelum menghapus laporan.',
+        'error'
+      );
       return;
     }
     const found = reports.find((r) => r.id === id);
     try {
       await deleteReportFromFirestore(id);
-      showToast(`Laporan ${found?.noSpk ?? ''} telah dihapus dari cloud.`);
+      showToast(`Laporan ${found?.noSpk ?? ''} telah dihapus dari cloud.`, 'success');
     } catch (err) {
       console.error('Delete report error:', err);
-      showToast('Gagal menghapus laporan dari database.');
+      showToast(
+        getReadableFirestoreError(err, 'Gagal menghapus laporan dari database.'),
+        'error'
+      );
     }
   };
 
@@ -172,10 +196,13 @@ export function App() {
     setSeeding(true);
     try {
       const count = await seedStarterReportsToFirestore(firebaseUser.uid);
-      showToast(`${count} laporan contoh berhasil dimuat ke database cloud.`);
+      showToast(`${count} laporan contoh berhasil dimuat ke database cloud.`, 'success');
     } catch (err) {
       console.error('Seed error:', err);
-      showToast('Gagal memuat data contoh ke Firestore.');
+      showToast(
+        getReadableFirestoreError(err, 'Gagal memuat data contoh ke Firestore.'),
+        'error'
+      );
     } finally {
       setSeeding(false);
     }
@@ -186,10 +213,13 @@ export function App() {
     setResendingVerify(true);
     try {
       await sendEmailVerification(firebaseUser);
-      showToast('Email verifikasi telah dikirim ulang. Cek kotak masuk atau spam.');
+      showToast(
+        'Email verifikasi telah dikirim ulang. Cek kotak masuk atau spam.',
+        'success'
+      );
     } catch (err) {
       console.error('Resend verification error:', err);
-      showToast('Gagal mengirim ulang email verifikasi. Coba beberapa saat lagi.');
+      showToast('Gagal mengirim ulang email verifikasi. Coba beberapa saat lagi.', 'error');
     } finally {
       setResendingVerify(false);
     }
@@ -202,16 +232,18 @@ export function App() {
       await firebaseUser.reload();
       const updated = auth.currentUser;
       if (updated && updated.emailVerified) {
+        // Force refresh ID token so Firestore security rules immediately see email_verified: true
+        await updated.getIdToken(true);
         setFirebaseUser(updated);
         const synced = await ensureUserProfile(updated);
         setUser(synced);
-        showToast('Email berhasil terverifikasi! Live Sync aktif.');
+        showToast('Email berhasil terverifikasi! Live Sync aktif.', 'success');
       } else {
-        showToast('Email belum terverifikasi. Silakan klik link di email Anda.');
+        showToast('Email belum terverifikasi. Silakan klik link di email Anda.', 'error');
       }
     } catch (err) {
       console.error('Refresh verification error:', err);
-      showToast('Gagal memeriksa status verifikasi email.');
+      showToast('Gagal memeriksa status verifikasi email.', 'error');
     } finally {
       setCheckingVerify(false);
     }
@@ -451,14 +483,22 @@ export function App() {
       )}
 
       {/* Subtle Toast Notification */}
-      {toastMessage && (
+      {toast && (
         <div
-          role="status"
+          role={toast.type === 'error' ? 'alert' : 'status'}
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-2.5 text-sm max-w-sm"
+          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-lg shadow-lg flex items-start gap-2.5 text-sm max-w-md ${
+            toast.type === 'error'
+              ? 'bg-red-700 text-white border border-red-600'
+              : 'bg-slate-900 text-white'
+          }`}
         >
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
+          {toast.type === 'error' ? (
+            <AlertCircle className="w-4 h-4 text-red-100 shrink-0 mt-0.5" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+          )}
+          <span>{toast.message}</span>
         </div>
       )}
     </div>

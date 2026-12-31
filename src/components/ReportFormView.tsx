@@ -359,60 +359,34 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
           {/* ========================================================== */}
           <div className="grid grid-cols-12 border-b border-slate-900">
             {/* Left Company Info */}
-            <div className="col-span-3 border-r border-slate-900 flex flex-col items-center justify-center text-center px-2 py-2.5 leading-tight">
+            <div className="col-span-4 border-r border-slate-900 flex flex-col items-center justify-center text-center px-3 py-3 leading-tight">
               <p className="font-bold text-[11px] tracking-tight">PT. GREAT GIANT PINEAPPLE</p>
               <p className="font-semibold text-[9.5px]">MAINTENANCE FARM. SERV. DEPT.</p>
               <p className="font-semibold text-[9.5px]">TERBANGGI BESAR KM.77</p>
               <p className="font-semibold text-[9.5px]">LAMPUNG TENGAH</p>
             </div>
 
-            {/* Center Title */}
-            <div className="col-span-6 border-r border-slate-900 flex flex-col items-center justify-center text-center px-4 py-2">
+            {/* Right Title */}
+            <div className="col-span-8 flex flex-col items-center justify-center text-center px-4 py-3">
               <h2 className="font-serif font-bold text-[17px] tracking-wide leading-snug text-slate-950">
                 LAPORAN PENYELESAIAN PEKERJAAN &amp;
                 <br />
                 REKOMENDASI UNIT
               </h2>
             </div>
-
-            {/* Right Doc Metadata */}
-            <div className="col-span-3 text-[10.5px]">
-              <table className="w-full h-full border-collapse">
-                <tbody>
-                  <tr className="border-b border-slate-900">
-                    <td className="px-2 py-0.5 font-semibold border-r border-slate-900 w-[34%]">
-                      NO.DOC
-                    </td>
-                    <td className="px-2 py-0.5 font-mono font-semibold">{form.noDoc}</td>
-                  </tr>
-                  <tr className="border-b border-slate-900">
-                    <td className="px-2 py-0.5 font-semibold border-r border-slate-900">REVISI</td>
-                    <td className="px-2 py-0.5 font-mono">{form.revisi}</td>
-                  </tr>
-                  <tr className="border-b border-slate-900">
-                    <td className="px-2 py-0.5 font-semibold border-r border-slate-900">PAGE</td>
-                    <td className="px-2 py-0.5 font-mono">1 of 1</td>
-                  </tr>
-                  <tr>
-                    <td className="px-2 py-0.5 font-semibold border-r border-slate-900">DATE</td>
-                    <td className="px-2 py-0.5">{form.tanggalDokumen}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
           </div>
 
           {/* ========================================================== */}
-          {/* 2. IDENTITY, PELAKSANAAN KERJA & STATUS BIAYA              */}
+          {/* 2. IDENTITY & PELAKSANAAN KERJA                            */}
           {/* ========================================================== */}
           <table className="w-full border-collapse text-[10.5px] border-b border-slate-900">
             <tbody>
-              {/* Row 1: SEKSI | REGU | TANGGAL | STATUS BIAYA (rowSpan 2) */}
+              {/* Row 1: SEKSI | REGU | TANGGAL */}
               <tr className="h-7 border-b border-slate-900">
                 <td className="border-r border-slate-900 px-1.5 font-semibold whitespace-nowrap w-[10%]">
                   SEKSI :
                 </td>
-                <td className="border-r border-slate-900 w-[18%]">
+                <td className="border-r border-slate-900 w-[20%]">
                   <input
                     type="text"
                     value={form.seksi}
@@ -423,7 +397,7 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                 <td className="border-r border-slate-900 px-1.5 font-semibold whitespace-nowrap w-[9%]">
                   REGU :
                 </td>
-                <td className="border-r border-slate-900 w-[13%]">
+                <td className="border-r border-slate-900 w-[14%]">
                   <input
                     type="text"
                     value={form.regu}
@@ -431,10 +405,10 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                     className={cellInput}
                   />
                 </td>
-                <td className="border-r border-slate-900 px-1.5 font-semibold whitespace-nowrap w-[9%]">
+                <td className="border-r border-slate-900 px-1.5 font-semibold whitespace-nowrap w-[9.5%]">
                   TANGGAL :
                 </td>
-                <td colSpan={5} className="border-r border-slate-900">
+                <td colSpan={5}>
                   <input
                     type="date"
                     required
@@ -442,15 +416,6 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                     onChange={(e) => updateField('tanggal', e.target.value)}
                     className={`${cellInput} font-mono`}
                   />
-                </td>
-                <td
-                  rowSpan={2}
-                  colSpan={2}
-                  className="text-center font-bold text-[10.5px] leading-tight px-1 align-middle w-[12%]"
-                >
-                  STATUS
-                  <br />
-                  BIAYA
                 </td>
               </tr>
 
@@ -481,13 +446,13 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                 </td>
                 <td
                   colSpan={6}
-                  className="border-r border-slate-900 text-center font-bold text-[10.5px] tracking-wide"
+                  className="text-center font-bold text-[10.5px] tracking-wide"
                 >
                   PELAKSANAAN KERJA
                 </td>
               </tr>
 
-              {/* Row 3: NAMA UNIT | NO. SPK | WAKTU/ITEM | KERUSAKAN | INFORMASI | MULAI | SELESAI | DOWN TIME | 1 Investasi */}
+              {/* Row 3: NAMA UNIT | NO. SPK | WAKTU/ITEM | KERUSAKAN | INFORMASI | MULAI | SELESAI | DOWN TIME */}
               <tr className="h-8 border-b border-slate-900">
                 <td className="border-r border-slate-900 px-1.5 font-semibold whitespace-nowrap">
                   NAMA UNIT :
@@ -515,7 +480,7 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                 </td>
                 {/* Diagonal WAKTU / ITEM cell */}
                 <td
-                  className="border-r border-slate-900 relative p-0 w-[9%] align-middle"
+                  className="border-r border-slate-900 relative p-0 w-[9.5%] align-middle"
                   style={{
                     backgroundImage:
                       'linear-gradient(to top right, transparent calc(50% - 0.5px), #0f172a 50%, transparent calc(50% + 0.5px))',
@@ -524,48 +489,30 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                   <span className="absolute top-0.5 left-1 text-[8px] font-bold">WAKTU</span>
                   <span className="absolute bottom-0.5 right-1 text-[8px] font-bold">ITEM</span>
                 </td>
-                <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[6.5%]">
+                <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[7.5%]">
                   KERUSA
                   <br />
                   KAN
                 </td>
-                <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[6.5%]">
+                <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[7.5%]">
                   INFOR
                   <br />
                   MASI
                 </td>
-                <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[6.5%]">
+                <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[7.5%]">
                   MULAI
                 </td>
-                <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[6.5%]">
+                <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[7.5%]">
                   SELESAI
                 </td>
-                <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[6.5%]">
+                <td className="text-center font-bold text-[8.5px] leading-tight w-[7.5%]">
                   DOWN
                   <br />
                   TIME
                 </td>
-                <td className="border-r border-slate-900 text-center font-semibold w-[2.5%]">
-                  1
-                </td>
-                <td
-                  onClick={() => updateField('statusBiaya', 'Investasi')}
-                  className={`px-1.5 cursor-pointer transition-colors ${
-                    form.statusBiaya === 'Investasi'
-                      ? 'bg-emerald-100 font-bold text-emerald-950'
-                      : 'hover:bg-slate-100'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span>Investasi</span>
-                    {form.statusBiaya === 'Investasi' && (
-                      <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                    )}
-                  </div>
-                </td>
               </tr>
 
-              {/* Row 4: TYPE UNIT | HM/KM | TANGGAL | 5 dates | 2 Reguler */}
+              {/* Row 4: TYPE UNIT | HM/KM | TANGGAL | 5 dates */}
               <tr className="h-7 border-b border-slate-900">
                 <td className="border-r border-slate-900 px-1.5 font-semibold whitespace-nowrap">
                   TYPE UNIT :
@@ -600,8 +547,11 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                     'selesaiTanggal',
                     'downTimeTanggal',
                   ] as const
-                ).map((field) => (
-                  <td key={field} className="border-r border-slate-900 p-0">
+                ).map((field, idx) => (
+                  <td
+                    key={field}
+                    className={`${idx < 4 ? 'border-r border-slate-900' : ''} p-0`}
+                  >
                     <input
                       type="text"
                       value={form.pelaksanaanKerja[field]}
@@ -610,22 +560,6 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                     />
                   </td>
                 ))}
-                <td className="border-r border-slate-900 text-center font-semibold">2</td>
-                <td
-                  onClick={() => updateField('statusBiaya', 'Reguler')}
-                  className={`px-1.5 cursor-pointer transition-colors ${
-                    form.statusBiaya === 'Reguler'
-                      ? 'bg-emerald-100 font-bold text-emerald-950'
-                      : 'hover:bg-slate-100'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span>Reguler</span>
-                    {form.statusBiaya === 'Reguler' && (
-                      <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                    )}
-                  </div>
-                </td>
               </tr>
 
               {/* Row 5: CUSTOMER | GROUP | JAM | 5 times */}
@@ -670,8 +604,11 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                     'selesaiJam',
                     'downTimeJam',
                   ] as const
-                ).map((field) => (
-                  <td key={field} className="border-r border-slate-900 p-0">
+                ).map((field, idx) => (
+                  <td
+                    key={field}
+                    className={`${idx < 4 ? 'border-r border-slate-900' : ''} p-0`}
+                  >
                     <input
                       type="text"
                       value={form.pelaksanaanKerja[field]}
@@ -680,7 +617,6 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                     />
                   </td>
                 ))}
-                <td colSpan={2} className="bg-slate-50/40" />
               </tr>
             </tbody>
           </table>
@@ -883,7 +819,7 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                   <th rowSpan={2} className="w-8 border-r border-slate-900 py-1">
                     NO
                   </th>
-                  <th colSpan={3} className="border-r border-slate-900 border-b border-slate-900 py-0.5">
+                  <th colSpan={2} className="border-r border-slate-900 border-b border-slate-900 py-0.5">
                     PELAKSANA
                   </th>
                   <th rowSpan={2} className="border-r border-slate-900 py-1">
@@ -894,9 +830,8 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                   </th>
                 </tr>
                 <tr className="border-b border-slate-900 text-center font-bold text-[9.5px]">
-                  <th className="w-[7%] border-r border-slate-900 py-0.5">INDEX</th>
-                  <th className="w-[14%] border-r border-slate-900 py-0.5">NAMA</th>
-                  <th className="w-[5.5%] border-r border-slate-900 py-0.5">JAM</th>
+                  <th className="w-[18%] border-r border-slate-900 py-0.5">NAMA</th>
+                  <th className="w-[6.5%] border-r border-slate-900 py-0.5">JAM</th>
                   <th className="w-[6.5%] border-r border-slate-900 py-0.5">SELESAI</th>
                   <th className="w-[6.5%] py-0.5">TIDAK</th>
                 </tr>
@@ -913,14 +848,6 @@ export const ReportFormView: React.FC<ReportFormViewProps> = ({
                   >
                     <td className="border-r border-slate-900 text-center font-mono text-[11px]">
                       {idx + 1}
-                    </td>
-                    <td className="border-r border-slate-900 p-0">
-                      <input
-                        type="text"
-                        value={row.index}
-                        onChange={(e) => updateDilakukan(idx, 'index', e.target.value)}
-                        className={`${cellInput} text-center font-mono`}
-                      />
                     </td>
                     <td className="border-r border-slate-900 p-0">
                       <input

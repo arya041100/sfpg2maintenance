@@ -76,7 +76,6 @@ export function exportReportsToExcel(
     Lokasi: r.lokasi,
     Customer: r.customer,
     'Group Pekerjaan': getGroupPekerjaanLabel(r.group),
-    'Status Biaya': r.statusBiaya,
     'Jam Orang (Rencana)': r.jamOrang.rencana,
     'Jam Orang (Real SDHI)': r.jamOrang.realSdhi,
     'Jam Orang (Est Sisa)': r.jamOrang.estSisa,
@@ -124,7 +123,6 @@ export function exportReportsToExcel(
     { wch: 24 },
     { wch: 20 },
     { wch: 22 },
-    { wch: 12 },
     { wch: 14 },
     { wch: 14 },
     { wch: 14 },
@@ -171,7 +169,6 @@ export function exportReportsToExcel(
           'Kode Unit': r.kodeUnit,
           'Nama Unit': r.namaUnit,
           Urut: index + 1,
-          'Index Pelaksana': row.index || '-',
           'Nama Pelaksana': row.nama || '-',
           'Jam Kerja': row.jam,
           Aktivitas: row.aktivitas,
@@ -188,7 +185,6 @@ export function exportReportsToExcel(
       { wch: 12 },
       { wch: 26 },
       { wch: 6 },
-      { wch: 14 },
       { wch: 20 },
       { wch: 10 },
       { wch: 48 },
@@ -393,56 +389,38 @@ export function exportSingleReportToPdf(report: MaintenanceReport) {
         {
           content:
             'PT. GREAT GIANT PINEAPPLE\nMAINTENANCE FARM. SERV. DEPT.\nTERBANGGI BESAR KM.77\nLAMPUNG TENGAH',
-          rowSpan: 4,
           styles: {
             fontStyle: 'bold',
-            fontSize: 7.5,
+            fontSize: 8,
             halign: 'center',
             valign: 'middle',
           },
         },
         {
           content: 'LAPORAN PENYELESAIAN PEKERJAAN &\nREKOMENDASI UNIT',
-          rowSpan: 4,
           styles: {
             fontStyle: 'bold',
-            fontSize: 10.5,
+            fontSize: 11,
             halign: 'center',
             valign: 'middle',
           },
         },
-        { content: 'NO.DOC', styles: { fontSize: 7, fontStyle: 'bold' } },
-        { content: report.noDoc || 'F/FS/MT/219', styles: { fontSize: 7 } },
-      ],
-      [
-        { content: 'REVISI', styles: { fontSize: 7, fontStyle: 'bold' } },
-        { content: report.revisi || '3', styles: { fontSize: 7 } },
-      ],
-      [
-        { content: 'PAGE', styles: { fontSize: 7, fontStyle: 'bold' } },
-        { content: '1 of 1', styles: { fontSize: 7 } },
-      ],
-      [
-        { content: 'DATE', styles: { fontSize: 7, fontStyle: 'bold' } },
-        { content: report.tanggalDokumen || '02 November 2015', styles: { fontSize: 7 } },
       ],
     ],
     theme: 'grid',
     styles: {
-      cellPadding: 1.5,
+      cellPadding: 3,
       lineColor: [30, 41, 59],
       lineWidth: 0.25,
       textColor: [15, 23, 42],
     },
     columnStyles: {
-      0: { cellWidth: 50 },
-      1: { cellWidth: 92 },
-      2: { cellWidth: 16 },
-      3: { cellWidth: 32 },
+      0: { cellWidth: 62 },
+      1: { cellWidth: 128 },
     },
   });
 
-  // 2. Identity & Pelaksanaan Kerja & Status Biaya
+  // 2. Identity & Pelaksanaan Kerja
   const yAfterHeader = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
   autoTable(doc, {
     startY: yAfterHeader,
@@ -455,11 +433,6 @@ export function exportSingleReportToPdf(report: MaintenanceReport) {
           content: `TANGGAL : ${formatTanggalId(report.tanggal)}`,
           colSpan: 5,
           styles: { fontSize: 7.5 },
-        },
-        {
-          content: 'STATUS BIAYA',
-          rowSpan: 2,
-          styles: { fontSize: 7, fontStyle: 'bold', halign: 'center', valign: 'middle' },
         },
       ],
       [
@@ -479,10 +452,6 @@ export function exportSingleReportToPdf(report: MaintenanceReport) {
         { content: 'MULAI', styles: { fontSize: 6, halign: 'center', fontStyle: 'bold' } },
         { content: 'SELESAI', styles: { fontSize: 6, halign: 'center', fontStyle: 'bold' } },
         { content: 'DOWN TIME', styles: { fontSize: 6, halign: 'center', fontStyle: 'bold' } },
-        {
-          content: `[${report.statusBiaya === 'Investasi' ? 'X' : ' '}] 1. Investasi`,
-          styles: { fontSize: 7 },
-        },
       ],
       [
         { content: `TYPE UNIT : ${report.typeUnit}`, styles: { fontSize: 7.5 } },
@@ -492,11 +461,6 @@ export function exportSingleReportToPdf(report: MaintenanceReport) {
         { content: report.pelaksanaanKerja.mulaiTanggal || '-', styles: { fontSize: 6, halign: 'center' } },
         { content: report.pelaksanaanKerja.selesaiTanggal || '-', styles: { fontSize: 6, halign: 'center' } },
         { content: report.pelaksanaanKerja.downTimeTanggal || '-', styles: { fontSize: 6, halign: 'center' } },
-        {
-          content: `[${report.statusBiaya === 'Reguler' ? 'X' : ' '}] 2. Reguler`,
-          rowSpan: 2,
-          styles: { fontSize: 7, valign: 'middle' },
-        },
       ],
       [
         { content: `CUSTOMER : ${report.customer}`, styles: { fontSize: 7.5 } },
@@ -589,7 +553,6 @@ export function exportSingleReportToPdf(report: MaintenanceReport) {
     const row = dilakukanFiltered[idx];
     return [
       String(idx + 1),
-      row?.index ?? '',
       row?.nama ?? '',
       row ? String(row.jam) : '',
       row?.aktivitas ?? '',
@@ -602,8 +565,8 @@ export function exportSingleReportToPdf(report: MaintenanceReport) {
     startY: yAfterB,
     margin: { left: margin, right: margin },
     head: [
-      [{ content: '(C) PEKERJAAN YANG DILAKUKAN', colSpan: 7, styles: { halign: 'center', fontSize: 7.5 } }],
-      ['NO', 'INDEX', 'NAMA PELAKSANA', 'JAM', 'AKTIVITAS', 'SELESAI', 'TIDAK'],
+      [{ content: '(C) PEKERJAAN YANG DILAKUKAN', colSpan: 6, styles: { halign: 'center', fontSize: 7.5 } }],
+      ['NO', 'NAMA PELAKSANA', 'JAM', 'AKTIVITAS', 'SELESAI', 'TIDAK'],
     ],
     body: cRows,
     theme: 'grid',
@@ -611,12 +574,11 @@ export function exportSingleReportToPdf(report: MaintenanceReport) {
     styles: { cellPadding: 1.4, lineColor: [30, 41, 59], lineWidth: 0.2, fontSize: 7.2, textColor: [15, 23, 42] },
     columnStyles: {
       0: { cellWidth: 10, halign: 'center' },
-      1: { cellWidth: 16, halign: 'center' },
-      2: { cellWidth: 32 },
-      3: { cellWidth: 12, halign: 'center' },
-      4: { cellWidth: 94 },
+      1: { cellWidth: 38 },
+      2: { cellWidth: 14, halign: 'center' },
+      3: { cellWidth: 102 },
+      4: { cellWidth: 13, halign: 'center' },
       5: { cellWidth: 13, halign: 'center' },
-      6: { cellWidth: 13, halign: 'center' },
     },
   });
 

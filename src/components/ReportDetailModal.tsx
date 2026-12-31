@@ -113,73 +113,38 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
           <div className="min-w-[880px] max-w-[1040px] mx-auto bg-white border-2 border-slate-900 shadow-sm text-slate-900 font-sans">
             {/* 1. HEADER DOKUMEN */}
             <div className="grid grid-cols-12 border-b border-slate-900">
-              <div className="col-span-3 border-r border-slate-900 flex flex-col items-center justify-center text-center px-2 py-2.5 leading-tight">
+              <div className="col-span-4 border-r border-slate-900 flex flex-col items-center justify-center text-center px-3 py-3 leading-tight">
                 <p className="font-bold text-[11px] tracking-tight">PT. GREAT GIANT PINEAPPLE</p>
                 <p className="font-semibold text-[9.5px]">MAINTENANCE FARM. SERV. DEPT.</p>
                 <p className="font-semibold text-[9.5px]">TERBANGGI BESAR KM.77</p>
                 <p className="font-semibold text-[9.5px]">LAMPUNG TENGAH</p>
               </div>
-              <div className="col-span-6 border-r border-slate-900 flex items-center justify-center text-center px-4 py-2">
+              <div className="col-span-8 flex items-center justify-center text-center px-4 py-3">
                 <h2 className="font-serif font-bold text-[17px] tracking-wide leading-snug text-slate-950">
                   LAPORAN PENYELESAIAN PEKERJAAN &amp;
                   <br />
                   REKOMENDASI UNIT
                 </h2>
               </div>
-              <div className="col-span-3 text-[10.5px]">
-                <table className="w-full h-full border-collapse">
-                  <tbody>
-                    <tr className="border-b border-slate-900">
-                      <td className="px-2 py-0.5 font-semibold border-r border-slate-900 w-[34%]">
-                        NO.DOC
-                      </td>
-                      <td className="px-2 py-0.5 font-mono font-semibold">{report.noDoc}</td>
-                    </tr>
-                    <tr className="border-b border-slate-900">
-                      <td className="px-2 py-0.5 font-semibold border-r border-slate-900">
-                        REVISI
-                      </td>
-                      <td className="px-2 py-0.5 font-mono">{report.revisi}</td>
-                    </tr>
-                    <tr className="border-b border-slate-900">
-                      <td className="px-2 py-0.5 font-semibold border-r border-slate-900">PAGE</td>
-                      <td className="px-2 py-0.5 font-mono">1 of 1</td>
-                    </tr>
-                    <tr>
-                      <td className="px-2 py-0.5 font-semibold border-r border-slate-900">DATE</td>
-                      <td className="px-2 py-0.5">{report.tanggalDokumen}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
             </div>
 
-            {/* 2. IDENTITY, PELAKSANAAN KERJA & STATUS BIAYA */}
+            {/* 2. IDENTITY & PELAKSANAAN KERJA */}
             <table className="w-full border-collapse text-[10.5px] border-b border-slate-900">
               <tbody>
                 <tr className="h-7 border-b border-slate-900">
                   <td className="border-r border-slate-900 px-1.5 font-semibold whitespace-nowrap w-[10%]">
                     SEKSI :
                   </td>
-                  <td className="border-r border-slate-900 px-1.5 w-[18%]">{report.seksi}</td>
+                  <td className="border-r border-slate-900 px-1.5 w-[20%]">{report.seksi}</td>
                   <td className="border-r border-slate-900 px-1.5 font-semibold whitespace-nowrap w-[9%]">
                     REGU :
                   </td>
-                  <td className="border-r border-slate-900 px-1.5 w-[13%]">{report.regu}</td>
-                  <td className="border-r border-slate-900 px-1.5 font-semibold whitespace-nowrap w-[9%]">
+                  <td className="border-r border-slate-900 px-1.5 w-[14%]">{report.regu}</td>
+                  <td className="border-r border-slate-900 px-1.5 font-semibold whitespace-nowrap w-[9.5%]">
                     TANGGAL :
                   </td>
-                  <td colSpan={5} className="border-r border-slate-900 px-2 font-medium">
+                  <td colSpan={5} className="px-2 font-medium">
                     {formatTanggalId(report.tanggal)}
-                  </td>
-                  <td
-                    rowSpan={2}
-                    colSpan={2}
-                    className="text-center font-bold text-[10.5px] leading-tight px-1 align-middle w-[12%]"
-                  >
-                    STATUS
-                    <br />
-                    BIAYA
                   </td>
                 </tr>
 
@@ -196,7 +161,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                   <td className="border-r border-slate-900 px-1.5">{report.lokasi}</td>
                   <td
                     colSpan={6}
-                    className="border-r border-slate-900 text-center font-bold text-[10.5px] tracking-wide"
+                    className="text-center font-bold text-[10.5px] tracking-wide"
                   >
                     PELAKSANAAN KERJA
                   </td>
@@ -214,7 +179,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                     {report.noSpk}
                   </td>
                   <td
-                    className="border-r border-slate-900 relative p-0 w-[9%] align-middle"
+                    className="border-r border-slate-900 relative p-0 w-[9.5%] align-middle"
                     style={{
                       backgroundImage:
                         'linear-gradient(to top right, transparent calc(50% - 0.5px), #0f172a 50%, transparent calc(50% + 0.5px))',
@@ -223,41 +188,26 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                     <span className="absolute top-0.5 left-1 text-[8px] font-bold">WAKTU</span>
                     <span className="absolute bottom-0.5 right-1 text-[8px] font-bold">ITEM</span>
                   </td>
-                  <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[6.5%]">
+                  <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[7.5%]">
                     KERUSA
                     <br />
                     KAN
                   </td>
-                  <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[6.5%]">
+                  <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[7.5%]">
                     INFOR
                     <br />
                     MASI
                   </td>
-                  <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[6.5%]">
+                  <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[7.5%]">
                     MULAI
                   </td>
-                  <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[6.5%]">
+                  <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[7.5%]">
                     SELESAI
                   </td>
-                  <td className="border-r border-slate-900 text-center font-bold text-[8.5px] leading-tight w-[6.5%]">
+                  <td className="text-center font-bold text-[8.5px] leading-tight w-[7.5%]">
                     DOWN
                     <br />
                     TIME
-                  </td>
-                  <td className="border-r border-slate-900 text-center font-semibold w-[2.5%]">
-                    1
-                  </td>
-                  <td
-                    className={`px-1.5 ${
-                      report.statusBiaya === 'Investasi' ? 'bg-emerald-100 font-bold' : ''
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span>Investasi</span>
-                      {report.statusBiaya === 'Investasi' && (
-                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                      )}
-                    </div>
                   </td>
                 </tr>
 
@@ -285,21 +235,8 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                   <td className="border-r border-slate-900 text-center font-mono text-[9px]">
                     {report.pelaksanaanKerja.selesaiTanggal}
                   </td>
-                  <td className="border-r border-slate-900 text-center font-mono text-[9px]">
+                  <td className="text-center font-mono text-[9px]">
                     {report.pelaksanaanKerja.downTimeTanggal}
-                  </td>
-                  <td className="border-r border-slate-900 text-center font-semibold">2</td>
-                  <td
-                    className={`px-1.5 ${
-                      report.statusBiaya === 'Reguler' ? 'bg-emerald-100 font-bold' : ''
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span>Reguler</span>
-                      {report.statusBiaya === 'Reguler' && (
-                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                      )}
-                    </div>
                   </td>
                 </tr>
 
@@ -329,10 +266,9 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                   <td className="border-r border-slate-900 text-center font-mono text-[9.5px]">
                     {report.pelaksanaanKerja.selesaiJam}
                   </td>
-                  <td className="border-r border-slate-900 text-center font-mono text-[9.5px]">
+                  <td className="text-center font-mono text-[9.5px]">
                     {report.pelaksanaanKerja.downTimeJam}
                   </td>
-                  <td colSpan={2} className="bg-slate-50/40" />
                 </tr>
               </tbody>
             </table>
@@ -514,7 +450,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                       NO
                     </th>
                     <th
-                      colSpan={3}
+                      colSpan={2}
                       className="border-r border-slate-900 border-b border-slate-900 py-0.5"
                     >
                       PELAKSANA
@@ -527,9 +463,8 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                     </th>
                   </tr>
                   <tr className="border-b border-slate-900 text-center font-bold text-[9.5px]">
-                    <th className="w-[7%] border-r border-slate-900 py-0.5">INDEX</th>
-                    <th className="w-[14%] border-r border-slate-900 py-0.5">NAMA</th>
-                    <th className="w-[5.5%] border-r border-slate-900 py-0.5">JAM</th>
+                    <th className="w-[18%] border-r border-slate-900 py-0.5">NAMA</th>
+                    <th className="w-[6.5%] border-r border-slate-900 py-0.5">JAM</th>
                     <th className="w-[6.5%] border-r border-slate-900 py-0.5">SELESAI</th>
                     <th className="w-[6.5%] py-0.5">TIDAK</th>
                   </tr>
@@ -546,9 +481,6 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
                       >
                         <td className="border-r border-slate-900 text-center font-mono text-[11px]">
                           {idx + 1}
-                        </td>
-                        <td className="border-r border-slate-900 text-center font-mono px-1">
-                          {filled ? row?.index : ''}
                         </td>
                         <td className="border-r border-slate-900 px-1.5">
                           {filled ? row?.nama : ''}
