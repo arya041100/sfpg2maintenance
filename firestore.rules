@@ -1,0 +1,292 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'arya041100@gmail.com' ||
+        request.auth.token.email == 'Arya041100@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isBoundedNum(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    // UserProfile validation blueprint
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'fullName', 'role', 'seksi', 'provider', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'fullName', 'role', 'seksi', 'provider', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isStr(data.email, 254) &&
+        isStr(data.fullName, 120) && data.fullName.size() >= 1 &&
+        data.role in ['Foreman', 'Supervisor', 'Mekanik', 'Admin'] &&
+        isStr(data.seksi, 120) &&
+        data.provider in ['google', 'password'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Nested MaintenanceReport validators
+    function isValidPelaksanaanKerja(pk) {
+      return pk is map &&
+        pk.keys().hasAll([
+          'kerusakanTanggal', 'kerusakanJam', 'informasiTanggal', 'informasiJam',
+          'mulaiTanggal', 'mulaiJam', 'selesaiTanggal', 'selesaiJam',
+          'downTimeTanggal', 'downTimeJam'
+        ]) &&
+        pk.keys().hasOnly([
+          'kerusakanTanggal', 'kerusakanJam', 'informasiTanggal', 'informasiJam',
+          'mulaiTanggal', 'mulaiJam', 'selesaiTanggal', 'selesaiJam',
+          'downTimeTanggal', 'downTimeJam'
+        ]) &&
+        isStr(pk.kerusakanTanggal, 32) && isStr(pk.kerusakanJam, 32) &&
+        isStr(pk.informasiTanggal, 32) && isStr(pk.informasiJam, 32) &&
+        isStr(pk.mulaiTanggal, 32) && isStr(pk.mulaiJam, 32) &&
+        isStr(pk.selesaiTanggal, 32) && isStr(pk.selesaiJam, 32) &&
+        isStr(pk.downTimeTanggal, 32) && isStr(pk.downTimeJam, 32);
+    }
+
+    function isValidJamOrang(jo) {
+      return jo is map &&
+        jo.keys().hasAll(['rencana', 'realSdhi', 'estSisa', 'actual']) &&
+        jo.keys().hasOnly(['rencana', 'realSdhi', 'estSisa', 'actual']) &&
+        isBoundedNum(jo.rencana, 0, 100000) &&
+        isBoundedNum(jo.realSdhi, 0, 100000) &&
+        isBoundedNum(jo.estSisa, 0, 100000) &&
+        isBoundedNum(jo.actual, 0, 100000);
+    }
+
+    function isValidDownTimeUnit(dt) {
+      return dt is map &&
+        dt.keys().hasAll(['ts', 'tm', 'tt', 'th', 'int', 'bkl', 'dlr']) &&
+        dt.keys().hasOnly(['ts', 'tm', 'tt', 'th', 'int', 'bkl', 'dlr']) &&
+        isBoundedNum(dt.ts, 0, 100000) &&
+        isBoundedNum(dt.tm, 0, 100000) &&
+        isBoundedNum(dt.tt, 0, 100000) &&
+        isBoundedNum(dt.th, 0, 100000) &&
+        isBoundedNum(dt.int, 0, 100000) &&
+        isBoundedNum(dt.bkl, 0, 100000) &&
+        isBoundedNum(dt.dlr, 0, 100000);
+    }
+
+    function isValidDownTimeNonUnit(dt) {
+      return dt is map &&
+        dt.keys().hasAll(['r5', 'lp', 'ap', 'kw', 'tr']) &&
+        dt.keys().hasOnly(['r5', 'lp', 'ap', 'kw', 'tr']) &&
+        isBoundedNum(dt.r5, 0, 100000) &&
+        isBoundedNum(dt.lp, 0, 100000) &&
+        isBoundedNum(dt.ap, 0, 100000) &&
+        isBoundedNum(dt.kw, 0, 100000) &&
+        isBoundedNum(dt.tr, 0, 100000);
+    }
+
+    function isValidStatusSection(ss) {
+      return ss is map &&
+        ss.keys().hasAll([
+          'driverOperator', 'rekomendasiSetelahPerbaikan', 'statusPekerjaanAkhir',
+          'statusUnitSaatPerbaikan', 'sdTanggal', 'sdJam', 'catatan'
+        ]) &&
+        ss.keys().hasOnly([
+          'driverOperator', 'rekomendasiSetelahPerbaikan', 'statusPekerjaanAkhir',
+          'statusUnitSaatPerbaikan', 'sdTanggal', 'sdJam', 'catatan'
+        ]) &&
+        ss.driverOperator in ['Ada', 'Tidak Ada'] &&
+        ss.rekomendasiSetelahPerbaikan in ['Jalan', 'Down'] &&
+        ss.statusPekerjaanAkhir in ['Selesai', 'Down'] &&
+        ss.statusUnitSaatPerbaikan in ['Jalan', 'Sisa'] &&
+        isStr(ss.sdTanggal, 32) &&
+        isStr(ss.sdJam, 32) &&
+        isStr(ss.catatan, 2000);
+    }
+
+    function isValidPengesahan(pg) {
+      return pg is map &&
+        pg.keys().hasAll(['diterima', 'mengetahui', 'diperiksa', 'dibuat']) &&
+        pg.keys().hasOnly(['diterima', 'mengetahui', 'diperiksa', 'dibuat']) &&
+        isStr(pg.diterima, 120) &&
+        isStr(pg.mengetahui, 120) &&
+        isStr(pg.diperiksa, 120) &&
+        isStr(pg.dibuat, 120);
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list &&
+        listVal.size() <= maxItems &&
+        (listVal.size() == 0 || isStr(listVal[0], 500));
+    }
+
+    function isValidAktivitasRow(row) {
+      return row is map &&
+        row.keys().hasAll(['id', 'index', 'nama', 'jam', 'aktivitas', 'status']) &&
+        row.keys().hasOnly(['id', 'index', 'nama', 'jam', 'aktivitas', 'status']) &&
+        isValidId(row.id) &&
+        isStr(row.index, 32) &&
+        isStr(row.nama, 120) &&
+        isBoundedNum(row.jam, 0, 1000) &&
+        isStr(row.aktivitas, 500) &&
+        row.status in ['SELESAI', 'TIDAK'];
+    }
+
+    function isValidAktivitasList(listVal, maxItems) {
+      return listVal is list &&
+        listVal.size() <= maxItems &&
+        (listVal.size() == 0 || isValidAktivitasRow(listVal[0]));
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'createdAt', 'updatedAt',
+          'noDoc', 'revisi', 'tanggalDokumen',
+          'seksi', 'regu', 'tanggal', 'kodeUnit', 'lokasi', 'namaUnit',
+          'noSpk', 'typeUnit', 'hmKm', 'customer', 'group', 'statusBiaya',
+          'pelaksanaanKerja', 'jamOrang', 'downTimeUnit', 'downTimeNonUnit',
+          'pekerjaanDiminta', 'pekerjaanDilakukan', 'pekerjaanTambahan',
+          'statusSection', 'dugaanPenyebab', 'jenisPekerjaan', 'pengesahan',
+          'createdAtServer', 'updatedAtServer'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'createdAt', 'updatedAt',
+          'noDoc', 'revisi', 'tanggalDokumen',
+          'seksi', 'regu', 'tanggal', 'kodeUnit', 'lokasi', 'namaUnit',
+          'noSpk', 'typeUnit', 'hmKm', 'customer', 'group', 'statusBiaya',
+          'pelaksanaanKerja', 'jamOrang', 'downTimeUnit', 'downTimeNonUnit',
+          'pekerjaanDiminta', 'pekerjaanDilakukan', 'pekerjaanTambahan',
+          'statusSection', 'dugaanPenyebab', 'jenisPekerjaan', 'pengesahan',
+          'createdAtServer', 'updatedAtServer'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        isStr(data.createdAt, 64) &&
+        isStr(data.updatedAt, 64) &&
+        isStr(data.noDoc, 64) &&
+        isStr(data.revisi, 16) &&
+        isStr(data.tanggalDokumen, 64) &&
+        isStr(data.seksi, 120) &&
+        isStr(data.regu, 120) &&
+        isStr(data.tanggal, 32) &&
+        isStr(data.kodeUnit, 64) &&
+        isStr(data.lokasi, 120) &&
+        isStr(data.namaUnit, 120) &&
+        isStr(data.noSpk, 64) &&
+        isStr(data.typeUnit, 120) &&
+        isStr(data.hmKm, 64) &&
+        isStr(data.customer, 120) &&
+        data.group in ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'] &&
+        data.statusBiaya in ['Investasi', 'Reguler'] &&
+        isValidPelaksanaanKerja(data.pelaksanaanKerja) &&
+        isValidJamOrang(data.jamOrang) &&
+        isValidDownTimeUnit(data.downTimeUnit) &&
+        isValidDownTimeNonUnit(data.downTimeNonUnit) &&
+        isValidStringList(data.pekerjaanDiminta, 20) &&
+        isValidAktivitasList(data.pekerjaanDilakukan, 50) &&
+        isValidStringList(data.pekerjaanTambahan, 20) &&
+        isValidStatusSection(data.statusSection) &&
+        isBoundedNum(data.dugaanPenyebab, 1, 8) &&
+        isBoundedNum(data.jenisPekerjaan, 1, 8) &&
+        isValidPengesahan(data.pengesahan) &&
+        data.createdAtServer is timestamp &&
+        data.updatedAtServer is timestamp;
+    }
+
+    // Read-only admin registry (managed exclusively via Firebase Console)
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
+    // Private user profiles (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        isOwner(userId) &&
+        incoming().uid == request.auth.uid &&
+        incoming().role == 'Foreman' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'seksi', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'seksi', 'role', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Maintenance reports (F/FS/MT/219)
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(reportId) &&
+        isValidReport(incoming()) &&
+        incoming().id == reportId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAtServer == request.time &&
+        incoming().updatedAtServer == request.time;
+      allow update: if isVerified() &&
+        isValidId(reportId) &&
+        isValidReport(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAtServer == existing().createdAtServer &&
+        incoming().updatedAtServer == request.time &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'updatedAt', 'updatedAtServer',
+          'noDoc', 'revisi', 'tanggalDokumen',
+          'seksi', 'regu', 'tanggal', 'kodeUnit', 'lokasi', 'namaUnit',
+          'noSpk', 'typeUnit', 'hmKm', 'customer', 'group', 'statusBiaya',
+          'pelaksanaanKerja', 'jamOrang', 'downTimeUnit', 'downTimeNonUnit',
+          'pekerjaanDiminta', 'pekerjaanDilakukan', 'pekerjaanTambahan',
+          'statusSection', 'dugaanPenyebab', 'jenisPekerjaan', 'pengesahan'
+        ]);
+      allow delete: if isVerified() && isValidId(reportId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}

@@ -138,6 +138,7 @@ export interface Pengesahan {
 
 export interface MaintenanceReport {
   id: string;
+  ownerId?: string;
   createdAt: string;
   updatedAt: string;
   // Document Metadata
@@ -179,6 +180,11 @@ export interface MaintenanceReport {
 }
 
 export interface UserSession {
+  uid?: string;
+  email?: string;
+  photoURL?: string;
+  emailVerified?: boolean;
+  provider?: 'google' | 'password';
   username: string;
   fullName: string;
   role: 'Foreman' | 'Supervisor' | 'Mekanik' | 'Admin';

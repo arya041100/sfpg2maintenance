@@ -121,12 +121,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* User Account & Sign Out */}
       <div className="p-4 border-t border-slate-200 bg-slate-50/60">
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-slate-900 truncate">{user.fullName}</p>
-            <p className="text-xs text-slate-500 truncate">
-              {user.role} · {user.username}
-            </p>
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {user.photoURL ? (
+              <img
+                src={user.photoURL}
+                alt={user.fullName}
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+              />
+            ) : (
+              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center text-xs font-bold shrink-0">
+                {(user.fullName || 'U').slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-900 truncate">{user.fullName}</p>
+              <p className="text-xs text-slate-500 truncate">
+                {user.role} · {user.email || user.username}
+              </p>
+            </div>
           </div>
           <button
             type="button"

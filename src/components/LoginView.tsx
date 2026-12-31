@@ -1,50 +1,134 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, User, Wrench, ArrowRight } from 'lucide-react';
-import { UserSession } from '../types/report';
+import {
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  LogIn,
+  UserPlus,
+  User as UserIcon,
+  Wrench,
+  ArrowLeft,
+  Loader2,
+  AlertCircle,
+  CheckCircle2,
+} from 'lucide-react';
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  updateProfile,
+} from 'firebase/auth';
+import { FirebaseError } from 'firebase/app';
+import { auth, googleProvider } from '../firebase';
 import { formatHariTanggalId } from '../utils/exportUtils';
 import { DatePickerButton } from './DatePickerButton';
 
+type AuthMode = 'login' | 'register' | 'reset';
+
 interface LoginViewProps {
-  onLogin: (session: UserSession) => void;
+  onAuthNotice?: (msg: string) => void;
 }
 
-interface DemoAccount {
-  username: string;
-  password: string;
-  fullName: string;
-  role: UserSession['role'];
-  seksi: string;
+function mapFirebaseAuthError(error: unknown): string {
+  if (error instanceof FirebaseError) {
+    switch (error.code) {
+      case 'auth/invalid-credential':
+      case 'auth/wrong-password':
+      case 'auth/user-not-found':
+        return 'Alamat email atau kata sandi tidak sesuai. Silakan periksa kembali.';
+      case 'auth/invalid-email':
+        return 'Format alamat email tidak valid.';
+      case 'auth/email-already-in-use':
+        return 'Alamat email ini sudah terdaftar. Silakan pindah ke tab Masuk Akun.';
+      case 'auth/weak-password':
+        return 'Kata sandi terlalu lemah. Gunakan minimal 6 karakter.';
+      case 'auth/operation-not-allowed':
+        return 'Login Email/Password belum diaktifkan di Firebase Console (Authentication → Sign-in method → Email/Password). Silakan gunakan tombol "Masuk Cepat dengan Google" atau aktifkan penyedia Email/Password terlebih dahulu.';
+      case 'auth/popup-closed-by-user':
+        return 'Jendela login Google ditutup sebelum selesai.';
+      case 'auth/popup-blocked':
+        return 'Pop-up login diblokir oleh browser. Izinkan pop-up untuk melanjutkan.';
+      case 'auth/network-request-failed':
+        return 'Koneksi internet bermasalah. Silakan coba beberapa saat lagi.';
+      case 'auth/too-many-requests':
+        return 'Terlalu banyak percobaan. Tunggu sebentar lalu coba kembali.';
+      case 'auth/unauthorized-domain':
+        return 'Domain ini belum didaftarkan di Authorized Domains Firebase Authentication.';
+      default:
+        return `Gagal masuk (${error.code}). Silakan coba lagi.`;
+    }
+  }
+  return 'Terjadi kendala saat autentikasi. Silakan coba lagi.';
 }
 
-const DEMO_ACCOUNTS: DemoAccount[] = [
-  {
-    username: 'admin',
-    password: '123',
-    fullName: 'Agus Setiawan',
-    role: 'Foreman',
-    seksi: 'Workshop Traktor & Implement',
-  },
-  {
-    username: 'supervisor',
-    password: '123',
-    fullName: 'Slamet Riyadi',
-    role: 'Supervisor',
-    seksi: 'Maintenance Farm. Serv. Dept.',
-  },
-  {
-    username: 'mekanik',
-    password: '123',
-    fullName: 'Budi Santoso',
-    role: 'Mekanik',
-    seksi: 'Regu A — Workshop KM 77',
-  },
-];
+const GgfMark: React.FC = () => (
+  <svg
+    viewBox="0 0 88 40"
+    className="w-full h-full"
+    aria-label="Logo GGF"
+    role="img"
+  >
+    {/* Stylized sunburst / pineapple crown motif above F */}
+    <circle cx="62" cy="11" r="2.2" fill="#22c55e" />
+    <circle cx="68" cy="8.5" r="2.4" fill="#f59e0b" />
+    <circle cx="74" cy="11.5" r="2.6" fill="#0ea5e9" />
+    <circle cx="70" cy="14.5" r="1.9" fill="#84cc16" />
+    <circle cx="64" cy="16" r="1.7" fill="#f97316" />
+    {/* Bold GGF lettering */}
+    <text
+      x="6"
+      y="30"
+      fill="#047857"
+      fontFamily="Plus Jakarta Sans, system-ui, sans-serif"
+      fontWeight="800"
+      fontSize="23"
+      letterSpacing="-0.8"
+    >
+      GGF
+    </text>
+    {/* Minimal Great Giant Foods tagline bars */}
+    <g fill="#15803d" opacity="0.85">
+      <rect x="61" y="21" width="18" height="2.2" rx="1" />
+      <rect x="61" y="24.5" width="14" height="2.2" rx="1" />
+      <rect x="61" y="28" width="16" height="2.2" rx="1" />
+    </g>
+  </svg>
+);
 
-export const LoginView: React.FC<LoginViewProps> = ({ onLogin }) => {
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('123');
+const GoogleIcon: React.FC = () => (
+  <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
+    <path
+      fill="#4285F4"
+      d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+    />
+  </svg>
+);
+
+export const LoginView: React.FC<LoginViewProps> = ({ onAuthNotice }) => {
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
@@ -52,63 +136,84 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin }) => {
     ).padStart(2, '0')}`;
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const switchMode = (nextMode: AuthMode) => {
+    setMode(nextMode);
+    setError('');
+    setSuccessMsg('');
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError('');
+    setSuccessMsg('');
+    setGoogleLoading(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      onAuthNotice?.('Berhasil masuk dengan akun Google.');
+    } catch (err) {
+      setError(mapFirebaseAuthError(err));
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setSuccessMsg('');
 
-    const trimmedUser = username.trim().toLowerCase();
-    if (!trimmedUser || !password.trim()) {
-      setError('Mohon isi nama pengguna dan kata sandi terlebih dahulu.');
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError('Mohon masukkan alamat email terlebih dahulu.');
       return;
     }
 
-    const matched = DEMO_ACCOUNTS.find(
-      (acc) => acc.username === trimmedUser && acc.password === password
-    );
+    setLoading(true);
+    try {
+      if (mode === 'reset') {
+        await sendPasswordResetEmail(auth, trimmedEmail);
+        setSuccessMsg(
+          'Link reset kata sandi telah dikirim ke email Anda. Periksa kotak masuk atau folder spam.'
+        );
+        return;
+      }
 
-    if (matched) {
-      onLogin({
-        username: matched.username,
-        fullName: matched.fullName,
-        role: matched.role,
-        seksi: matched.seksi,
-        loggedInAt: new Date().toISOString(),
-      });
-      return;
+      if (!password) {
+        setError('Mohon masukkan kata sandi terlebih dahulu.');
+        return;
+      }
+
+      if (mode === 'login') {
+        await signInWithEmailAndPassword(auth, trimmedEmail, password);
+        onAuthNotice?.('Berhasil masuk dan menyinkronkan data.');
+      } else {
+        const trimmedName = fullName.trim();
+        if (!trimmedName) {
+          setError('Mohon isi nama lengkap untuk pendaftaran akun.');
+          return;
+        }
+        if (password.length < 6) {
+          setError('Kata sandi minimal 6 karakter.');
+          return;
+        }
+        const credential = await createUserWithEmailAndPassword(
+          auth,
+          trimmedEmail,
+          password
+        );
+        await updateProfile(credential.user, { displayName: trimmedName });
+        await sendEmailVerification(credential.user).catch(() => {
+          // Non-fatal; user can resend verification banner inside app
+        });
+        onAuthNotice?.('Akun berhasil dibuat. Silakan verifikasi email Anda.');
+      }
+    } catch (err) {
+      setError(mapFirebaseAuthError(err));
+    } finally {
+      setLoading(false);
     }
-
-    // Simple flexible login: accept any non-empty password >= 3 chars for custom operator names
-    if (password.trim().length >= 3) {
-      const formattedName = trimmedUser
-        .split(/[._\s-]+/)
-        .filter(Boolean)
-        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-        .join(' ');
-      onLogin({
-        username: trimmedUser,
-        fullName: formattedName || 'Operator Maintenance',
-        role: 'Foreman',
-        seksi: 'Maintenance Farm. Serv. Dept.',
-        loggedInAt: new Date().toISOString(),
-      });
-      return;
-    }
-
-    setError('Kata sandi minimal 3 karakter atau gunakan akun akses cepat di bawah.');
   };
 
-  const handleQuickLogin = (account: DemoAccount) => {
-    setUsername(account.username);
-    setPassword(account.password);
-    setError('');
-    onLogin({
-      username: account.username,
-      fullName: account.fullName,
-      role: account.role,
-      seksi: account.seksi,
-      loggedInAt: new Date().toISOString(),
-    });
-  };
+  const isBusy = loading || googleLoading;
 
   return (
     <div className="min-h-screen relative flex flex-col justify-between overflow-hidden bg-slate-900">
@@ -120,7 +225,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin }) => {
         className="absolute inset-0 w-full h-full object-cover object-center"
       />
       {/* Subtle scrim for crisp readability across photo */}
-      <div className="absolute inset-0 bg-gradient-to-b from-slate-950/65 via-slate-950/25 to-slate-950/70 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-b from-slate-950/60 via-slate-950/25 to-slate-950/65 pointer-events-none" />
 
       {/* Top Row: Brand & Date Picker Pill */}
       <header className="relative z-20 px-5 sm:px-8 pt-5 sm:pt-6 flex items-center justify-between gap-4">
@@ -142,107 +247,267 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin }) => {
       </header>
 
       {/* Center Login Card */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-5 py-10">
-        <div className="w-full max-w-md bg-white/95 backdrop-blur-md border border-white/70 rounded-xl shadow-2xl p-7 sm:p-8">
-          <div className="mb-7">
-            <h2 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
-              Masuk ke Sistem
-            </h2>
-              <p className="text-sm text-slate-500 mt-1.5">
-                Silakan masuk untuk menginput laporan dan memantau ringkasan maintenance unit.
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-5 py-8 sm:py-10">
+        <div className="w-full max-w-[440px] bg-white rounded-[28px] border border-white/80 shadow-2xl p-6 sm:p-8">
+          {/* Top GGF Brand Container */}
+          <div className="bg-slate-50/80 border border-slate-200/80 rounded-2xl px-4 py-3 flex items-center justify-center gap-3.5 max-w-[330px] mx-auto mb-5">
+            <div className="w-[66px] h-11 bg-white rounded-xl border border-slate-100 shadow-sm flex items-center justify-center shrink-0 px-1">
+              <GgfMark />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-display font-extrabold text-[22px] text-slate-900 tracking-tight leading-none whitespace-nowrap">
+                  SF PG2
+                </span>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-bold leading-tight whitespace-nowrap shrink-0">
+                  Live Sync
+                </span>
+              </div>
+              <p className="text-[11.5px] font-semibold text-emerald-700 mt-1 whitespace-nowrap">
+                Smart Farm • Plantation Group 2
               </p>
             </div>
+          </div>
 
-            {error && (
-              <div
-                role="alert"
-                className="mb-5 px-3.5 py-2.5 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700"
+          {/* Card Heading */}
+          <h1 className="font-display text-[21px] sm:text-[22px] font-extrabold text-slate-900 text-center tracking-tight mb-5">
+            Sistem Manajemen Kesiapan Unit
+          </h1>
+
+          {/* Mode Tabs: Masuk Akun / Daftar Akun */}
+          {mode !== 'reset' && (
+            <div
+              className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100 border border-slate-200/70 mb-5"
+              role="tablist"
+              aria-label="Pilih mode autentikasi"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'login'}
+                onClick={() => switchMode('login')}
+                className={`h-10 rounded-xl flex items-center justify-center gap-2 text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  mode === 'login'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
               >
-                {error}
-              </div>
-            )}
+                <LogIn
+                  className={`w-4 h-4 shrink-0 ${
+                    mode === 'login' ? 'text-orange-500' : 'text-orange-400'
+                  }`}
+                />
+                <span>Masuk Akun</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'register'}
+                onClick={() => switchMode('register')}
+                className={`h-10 rounded-xl flex items-center justify-center gap-2 text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  mode === 'register'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                <UserPlus
+                  className={`w-4 h-4 shrink-0 ${
+                    mode === 'register' ? 'text-emerald-600' : 'text-emerald-500'
+                  }`}
+                />
+                <span>Daftar Akun</span>
+              </button>
+            </div>
+          )}
 
-            <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Reset Header */}
+          {mode === 'reset' && (
+            <div className="mb-5 flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Kembali</span>
+              </button>
+              <span className="text-sm font-bold text-slate-900">Reset Kata Sandi</span>
+            </div>
+          )}
+
+          {/* Alerts */}
+          {error && (
+            <div
+              role="alert"
+              className="mb-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-[13px] text-red-700 flex items-start gap-2 leading-relaxed"
+            >
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {successMsg && (
+            <div
+              role="status"
+              className="mb-4 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-[13px] text-emerald-800 flex items-start gap-2 leading-relaxed"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          {/* Google Quick Login Button */}
+          {mode !== 'reset' && (
+            <>
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={isBusy}
+                className="w-full h-12 rounded-2xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex items-center justify-center gap-2.5 text-[14.5px] font-bold text-slate-800 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
+              >
+                {googleLoading ? (
+                  <Loader2 className="w-5 h-5 animate-spin text-slate-500" />
+                ) : (
+                  <GoogleIcon />
+                )}
+                <span>Masuk Cepat dengan Google</span>
+              </button>
+
+              {/* Divider */}
+              <div className="my-5 flex items-center gap-3">
+                <span className="h-px flex-1 bg-slate-200" aria-hidden="true" />
+                <span className="text-[11px] font-bold tracking-[0.06em] text-slate-400 uppercase whitespace-nowrap">
+                  {mode === 'login'
+                    ? 'ATAU MASUK DENGAN EMAIL'
+                    : 'ATAU DAFTAR DENGAN EMAIL'}
+                </span>
+                <span className="h-px flex-1 bg-slate-200" aria-hidden="true" />
+              </div>
+            </>
+          )}
+
+          {/* Email / Password Form */}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === 'register' && (
               <div>
                 <label
-                  htmlFor="login-username"
-                  className="block text-sm font-medium text-slate-700 mb-1.5"
+                  htmlFor="auth-fullname"
+                  className="block text-[13px] font-semibold text-slate-700 mb-1.5"
                 >
-                  Username / ID Karyawan
+                  Nama Lengkap
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <UserIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
-                    id="login-username"
+                    id="auth-fullname"
                     type="text"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Contoh: admin"
-                    autoComplete="username"
-                    className="w-full h-11 pl-10 pr-3.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-700 transition-colors"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Contoh: Budi Santoso"
+                    autoComplete="name"
+                    disabled={isBusy}
+                    className="w-full h-12 pl-10 pr-4 rounded-2xl border border-slate-200 bg-slate-50/70 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 transition-colors disabled:opacity-60"
                   />
                 </div>
               </div>
+            )}
 
+            <div>
+              <label
+                htmlFor="auth-email"
+                className="block text-[13px] font-semibold text-slate-700 mb-1.5"
+              >
+                Alamat Email
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id="auth-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nama@email.com"
+                  autoComplete="email"
+                  disabled={isBusy}
+                  className="w-full h-12 pl-10 pr-4 rounded-2xl border border-slate-200 bg-slate-50/70 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 transition-colors disabled:opacity-60"
+                />
+              </div>
+            </div>
+
+            {mode !== 'reset' && (
               <div>
-                <label
-                  htmlFor="login-password"
-                  className="block text-sm font-medium text-slate-700 mb-1.5"
-                >
-                  Kata Sandi
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="auth-password"
+                    className="text-[13px] font-semibold text-slate-700"
+                  >
+                    Kata Sandi
+                  </label>
+                  {mode === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => switchMode('reset')}
+                      className="text-[13px] font-semibold text-orange-600 hover:text-orange-700 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      Lupa Kata Sandi?
+                    </button>
+                  )}
+                </div>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
-                    id="login-password"
+                    id="auth-password"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Masukkan kata sandi"
-                    autoComplete="current-password"
-                    className="w-full h-11 pl-10 pr-11 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-700 transition-colors"
+                    placeholder="••••••••"
+                    autoComplete={
+                      mode === 'login' ? 'current-password' : 'new-password'
+                    }
+                    disabled={isBusy}
+                    className="w-full h-12 pl-10 pr-11 rounded-2xl border border-slate-200 bg-slate-50/70 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500/15 focus:border-orange-500 transition-colors disabled:opacity-60"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 transition-colors"
+                    aria-label={
+                      showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'
+                    }
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
                   </button>
                 </div>
               </div>
+            )}
 
-              <button
-                type="submit"
-                className="w-full h-11 mt-2 bg-emerald-700 hover:bg-emerald-800 text-white font-medium text-sm rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <span>Masuk ke Dashboard</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </form>
-
-            {/* Simple Quick Demo Access */}
-            <div className="mt-7 pt-6 border-t border-slate-200">
-              <p className="text-xs font-medium text-slate-500 mb-3">
-                Akses Cepat Akun Demo (Sandi: <span className="font-mono text-slate-700">123</span>)
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.username}
-                    type="button"
-                    onClick={() => handleQuickLogin(acc)}
-                    className="px-3 py-2 text-left rounded-lg border border-slate-200 hover:border-emerald-600 hover:bg-emerald-50/40 transition-colors cursor-pointer"
-                  >
-                    <p className="text-xs font-semibold text-slate-900 truncate">{acc.role}</p>
-                    <p className="text-[11px] font-mono text-slate-500 truncate">
-                      {acc.username}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <button
+              type="submit"
+              disabled={isBusy}
+              className="w-full h-12 mt-2 rounded-2xl bg-orange-500 hover:bg-orange-600 active:scale-[0.99] text-white font-bold text-[15px] shadow-[0_8px_18px_-6px_rgba(249,115,22,0.55)] flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
+            >
+              {loading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : mode === 'register' ? (
+                <UserPlus className="w-4 h-4" />
+              ) : (
+                <LogIn className="w-4 h-4" />
+              )}
+              <span>
+                {loading
+                  ? 'Menghubungkan...'
+                  : mode === 'register'
+                    ? 'Daftar & Sinkronkan Data'
+                    : mode === 'reset'
+                      ? 'Kirim Link Reset Sandi'
+                      : 'Masuk & Sinkronkan Data'}
+              </span>
+            </button>
+          </form>
         </div>
       </main>
 

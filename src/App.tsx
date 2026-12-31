@@ -1,7 +1,29 @@
 import React, { useEffect, useState } from 'react';
-import { Menu, Plus, CheckCircle2 } from 'lucide-react';
+import {
+  Menu,
+  Plus,
+  CheckCircle2,
+  Loader2,
+  MailWarning,
+  Database,
+  RefreshCw,
+} from 'lucide-react';
+import {
+  onAuthStateChanged,
+  sendEmailVerification,
+  signOut,
+  User,
+} from 'firebase/auth';
+import { auth } from './firebase';
+import {
+  buildUserSession,
+  deleteReportFromFirestore,
+  ensureUserProfile,
+  saveReportToFirestore,
+  seedStarterReportsToFirestore,
+  subscribeReports,
+} from './services/reportService';
 import { MaintenanceReport, UserSession } from './types/report';
-import { SEED_REPORTS } from './data/seedReports';
 import { LoginView } from './components/LoginView';
 import { ActivePage, Sidebar } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
@@ -10,36 +32,17 @@ import { ReportsTableView } from './components/ReportsTableView';
 import { ReportDetailModal } from './components/ReportDetailModal';
 import { DatePickerButton } from './components/DatePickerButton';
 
-const STORAGE_REPORTS_KEY = 'ggp_mt_reports_v1';
-const STORAGE_SESSION_KEY = 'ggp_mt_session_v1';
-
-function loadInitialReports(): MaintenanceReport[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_REPORTS_KEY);
-    if (!raw) return SEED_REPORTS;
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed;
-    }
-    return SEED_REPORTS;
-  } catch {
-    return SEED_REPORTS;
-  }
-}
-
-function loadInitialSession(): UserSession | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_SESSION_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as UserSession;
-  } catch {
-    return null;
-  }
-}
-
 export function App() {
-  const [user, setUser] = useState<UserSession | null>(loadInitialSession);
-  const [reports, setReports] = useState<MaintenanceReport[]>(loadInitialReports);
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [user, setUser] = useState<UserSession | null>(null);
+  const [reports, setReports] = useState<MaintenanceReport[]>([]);
+  const [reportsLoaded, setReportsLoaded] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const [resendingVerify, setResendingVerify] = useState(false);
+  const [checkingVerify, setCheckingVerify] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
   const [activePage, setActivePage] = useState<ActivePage>('dashboard');
   const [editingReport, setEditingReport] = useState<MaintenanceReport | null>(null);
   const [inspectingReport, setInspectingReport] = useState<MaintenanceReport | null>(null);
@@ -61,62 +64,157 @@ export function App() {
     [reports]
   );
 
+  // Auth Readiness Gate
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_REPORTS_KEY, JSON.stringify(reports));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [reports]);
-
-  useEffect(() => {
-    try {
-      if (user) {
-        localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(user));
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      setFirebaseUser(fbUser);
+      setSyncError(null);
+      if (fbUser) {
+        setUser(buildUserSession(fbUser));
+        setAuthReady(true);
+        try {
+          const syncedSession = await ensureUserProfile(fbUser);
+          setUser(syncedSession);
+        } catch (err) {
+          console.error('Failed to sync user profile:', err);
+          setSyncError(
+            'Profil akun belum tersinkronisasi ke cloud. Pastikan email sudah terverifikasi.'
+          );
+        }
       } else {
-        localStorage.removeItem(STORAGE_SESSION_KEY);
+        setUser(null);
+        setReports([]);
+        setReportsLoaded(false);
+        setEditingReport(null);
+        setInspectingReport(null);
+        setAuthReady(true);
       }
-    } catch {
-      // Ignore storage errors
-    }
-  }, [user]);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Real-time Firestore listener gated on authReady & signed-in user
+  useEffect(() => {
+    if (!authReady || !firebaseUser) return;
+    setReportsLoaded(false);
+    setSyncError(null);
+    const unsubscribe = subscribeReports(
+      firebaseUser,
+      (rows) => {
+        setReports(rows);
+        setReportsLoaded(true);
+      },
+      (err) => {
+        console.error('Report subscription error:', err);
+        setReportsLoaded(true);
+        setSyncError('Gagal memuat sinkronisasi laporan dari Firestore.');
+      }
+    );
+    return () => unsubscribe();
+  }, [authReady, firebaseUser?.uid, firebaseUser?.emailVerified]);
 
   useEffect(() => {
     if (!toastMessage) return;
-    const timer = window.setTimeout(() => setToastMessage(null), 3200);
+    const timer = window.setTimeout(() => setToastMessage(null), 3500);
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
   const showToast = (msg: string) => setToastMessage(msg);
 
-  const handleLogin = (session: UserSession) => {
-    setUser(session);
-    setActivePage('dashboard');
-    showToast(`Selamat datang, ${session.fullName}`);
-  };
-
-  const handleLogout = () => {
-    setUser(null);
-    setEditingReport(null);
-    setInspectingReport(null);
-  };
-
-  const handleSaveReport = (report: MaintenanceReport, isEdit: boolean) => {
-    if (isEdit) {
-      setReports((prev) => prev.map((r) => (r.id === report.id ? report : r)));
-      showToast(`Perubahan laporan ${report.noSpk} berhasil disimpan.`);
-    } else {
-      setReports((prev) => [report, ...prev]);
-      showToast(`Laporan baru ${report.noSpk} berhasil ditambahkan.`);
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+      setActivePage('dashboard');
+    } catch (err) {
+      console.error('Sign out error:', err);
+      showToast('Gagal keluar dari akun. Silakan coba lagi.');
     }
-    setEditingReport(null);
-    setActivePage('data');
   };
 
-  const handleDeleteReport = (id: string) => {
+  const handleSaveReport = async (report: MaintenanceReport, isEdit: boolean) => {
+    if (!firebaseUser) return;
+    if (!firebaseUser.emailVerified) {
+      showToast('Verifikasi email Anda terlebih dahulu sebelum menyimpan ke cloud.');
+      return;
+    }
+    try {
+      await saveReportToFirestore(report, firebaseUser.uid, isEdit);
+      showToast(
+        isEdit
+          ? `Perubahan laporan ${report.noSpk || report.id} berhasil disinkronkan.`
+          : `Laporan baru ${report.noSpk || report.id} berhasil disimpan ke cloud.`
+      );
+      setEditingReport(null);
+      setActivePage('data');
+    } catch (err) {
+      console.error('Save report error:', err);
+      showToast('Gagal menyimpan laporan ke database. Periksa koneksi atau verifikasi email.');
+    }
+  };
+
+  const handleDeleteReport = async (id: string) => {
+    if (!firebaseUser || !firebaseUser.emailVerified) {
+      showToast('Verifikasi email Anda terlebih dahulu sebelum menghapus laporan.');
+      return;
+    }
     const found = reports.find((r) => r.id === id);
-    setReports((prev) => prev.filter((r) => r.id !== id));
-    showToast(`Laporan ${found?.noSpk ?? ''} telah dihapus.`);
+    try {
+      await deleteReportFromFirestore(id);
+      showToast(`Laporan ${found?.noSpk ?? ''} telah dihapus dari cloud.`);
+    } catch (err) {
+      console.error('Delete report error:', err);
+      showToast('Gagal menghapus laporan dari database.');
+    }
+  };
+
+  const handleSeedStarterReports = async () => {
+    if (!firebaseUser || !firebaseUser.emailVerified || seeding) return;
+    setSeeding(true);
+    try {
+      const count = await seedStarterReportsToFirestore(firebaseUser.uid);
+      showToast(`${count} laporan contoh berhasil dimuat ke database cloud.`);
+    } catch (err) {
+      console.error('Seed error:', err);
+      showToast('Gagal memuat data contoh ke Firestore.');
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!firebaseUser || resendingVerify) return;
+    setResendingVerify(true);
+    try {
+      await sendEmailVerification(firebaseUser);
+      showToast('Email verifikasi telah dikirim ulang. Cek kotak masuk atau spam.');
+    } catch (err) {
+      console.error('Resend verification error:', err);
+      showToast('Gagal mengirim ulang email verifikasi. Coba beberapa saat lagi.');
+    } finally {
+      setResendingVerify(false);
+    }
+  };
+
+  const handleRefreshVerification = async () => {
+    if (!firebaseUser || checkingVerify) return;
+    setCheckingVerify(true);
+    try {
+      await firebaseUser.reload();
+      const updated = auth.currentUser;
+      if (updated && updated.emailVerified) {
+        setFirebaseUser(updated);
+        const synced = await ensureUserProfile(updated);
+        setUser(synced);
+        showToast('Email berhasil terverifikasi! Live Sync aktif.');
+      } else {
+        showToast('Email belum terverifikasi. Silakan klik link di email Anda.');
+      }
+    } catch (err) {
+      console.error('Refresh verification error:', err);
+      showToast('Gagal memeriksa status verifikasi email.');
+    } finally {
+      setCheckingVerify(false);
+    }
   };
 
   const handleStartNewReport = () => {
@@ -148,8 +246,17 @@ export function App() {
     }
   };
 
-  if (!user) {
-    return <LoginView onLogin={handleLogin} />;
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3 text-slate-600">
+        <Loader2 className="w-6 h-6 animate-spin text-orange-500" />
+        <p className="text-sm font-medium">Memeriksa sesi akun...</p>
+      </div>
+    );
+  }
+
+  if (!firebaseUser || !user) {
+    return <LoginView onAuthNotice={showToast} />;
   }
 
   const pageBreadcrumb =
@@ -228,7 +335,74 @@ export function App() {
         </header>
 
         {/* Main Workspace Canvas */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1360px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1360px] w-full mx-auto space-y-5">
+          {/* Email Verification Gate Notice for Email/Password accounts */}
+          {!firebaseUser.emailVerified && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 text-sm text-amber-900 min-w-0">
+                <MailWarning className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <span>
+                  Email <strong>{firebaseUser.email}</strong> belum terverifikasi. Verifikasi email
+                  terlebih dahulu agar dapat menyimpan dan menghapus laporan ke cloud.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={resendingVerify}
+                  className="h-8 px-3 rounded-lg bg-white border border-amber-300 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                >
+                  {resendingVerify ? 'Mengirim...' : 'Kirim Ulang'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRefreshVerification}
+                  disabled={checkingVerify}
+                  className="h-8 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${checkingVerify ? 'animate-spin' : ''}`} />
+                  <span>Cek Status</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Sync Error Notice */}
+          {syncError && (
+            <div
+              role="alert"
+              className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-sm text-red-700"
+            >
+              {syncError}
+            </div>
+          )}
+
+          {/* Optional Starter Seed Banner (Explicit User Action, <= 10 docs) */}
+          {reportsLoaded &&
+            firebaseUser.emailVerified &&
+            reports.length === 0 &&
+            activePage !== 'input' && (
+              <div className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-sm text-slate-700">
+                  <Database className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    Belum ada laporan tersimpan di akun cloud Anda. Mulai input baru atau muat 10
+                    laporan contoh.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSeedStarterReports}
+                  disabled={seeding}
+                  className="h-9 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                >
+                  {seeding && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{seeding ? 'Memuat...' : 'Muat Data Contoh (10)'}</span>
+                </button>
+              </div>
+            )}
+
           {activePage === 'dashboard' && (
             <DashboardView
               reports={reports}

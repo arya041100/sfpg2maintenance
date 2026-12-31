@@ -1,0 +1,224 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile for authenticated SF PG2 Maintenance users (PII isolated to owner/admin).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["Foreman", "Supervisor", "Mekanik", "Admin"]
+        },
+        "seksi": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["google", "password"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "fullName", "role", "seksi", "provider", "createdAt", "updatedAt"]
+    },
+    "MaintenanceReport": {
+      "title": "MaintenanceReport",
+      "description": "Digital F/FS/MT/219 maintenance completion and unit recommendation report owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "noDoc": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "revisi": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "tanggalDokumen": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "seksi": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "regu": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "tanggal": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "kodeUnit": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "lokasi": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "namaUnit": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "noSpk": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "typeUnit": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "hmKm": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "customer": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "group": {
+          "type": "string",
+          "enum": ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"]
+        },
+        "statusBiaya": {
+          "type": "string",
+          "enum": ["Investasi", "Reguler"]
+        },
+        "pelaksanaanKerja": {
+          "type": "object"
+        },
+        "jamOrang": {
+          "type": "object"
+        },
+        "downTimeUnit": {
+          "type": "object"
+        },
+        "downTimeNonUnit": {
+          "type": "object"
+        },
+        "pekerjaanDiminta": {
+          "type": "array"
+        },
+        "pekerjaanDilakukan": {
+          "type": "array"
+        },
+        "pekerjaanTambahan": {
+          "type": "array"
+        },
+        "statusSection": {
+          "type": "object"
+        },
+        "dugaanPenyebab": {
+          "type": "number"
+        },
+        "jenisPekerjaan": {
+          "type": "number"
+        },
+        "pengesahan": {
+          "type": "object"
+        },
+        "createdAtServer": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAtServer": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "createdAt",
+        "updatedAt",
+        "noDoc",
+        "revisi",
+        "tanggalDokumen",
+        "seksi",
+        "regu",
+        "tanggal",
+        "kodeUnit",
+        "lokasi",
+        "namaUnit",
+        "noSpk",
+        "typeUnit",
+        "hmKm",
+        "customer",
+        "group",
+        "statusBiaya",
+        "pelaksanaanKerja",
+        "jamOrang",
+        "downTimeUnit",
+        "downTimeNonUnit",
+        "pekerjaanDiminta",
+        "pekerjaanDilakukan",
+        "pekerjaanTambahan",
+        "statusSection",
+        "dugaanPenyebab",
+        "jenisPekerjaan",
+        "pengesahan",
+        "createdAtServer",
+        "updatedAtServer"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user profile documents containing PII (email)."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/MaintenanceReport" },
+      "description": "Maintenance reports F/FS/MT/219 scoped to ownerId (and accessible to verified admins)."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Read-only admin registry managed out-of-band via console (no client writes)."
+    }
+  }
+}
