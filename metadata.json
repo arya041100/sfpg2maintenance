@@ -1,0 +1,6 @@
+{
+  "name": "GGP Maintenance Report — F/FS/MT/219",
+  "description": "Sistem penginputan Laporan Penyelesaian Pekerjaan & Rekomendasi Unit (F/FS/MT/219) PT. Great Giant Pineapple lengkap dengan dashboard analitik bulanan, tabel data responsif, dan export Excel & PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
