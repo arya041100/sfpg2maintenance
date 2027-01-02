@@ -25,7 +25,7 @@ import {
   seedStarterReportsToFirestore,
   subscribeReports,
 } from './services/reportService';
-import { MaintenanceReport, UserSession } from './types/report';
+import { GroupPekerjaanCode, MaintenanceReport, UserSession } from './types/report';
 import { LoginView } from './components/LoginView';
 import { ActivePage, Sidebar } from './components/Sidebar';
 import { DashboardView } from './components/DashboardView';
@@ -259,6 +259,46 @@ export function App() {
     setActivePage('input');
   };
 
+  const handleQuickUpdateGroup = async (
+    report: MaintenanceReport,
+    group: GroupPekerjaanCode
+  ) => {
+    if (!firebaseUser || report.group === group) return;
+    const prevReport = report;
+    const updated: MaintenanceReport = {
+      ...report,
+      group,
+      updatedAt: new Date().toISOString(),
+    };
+    setInspectingReport(updated);
+    try {
+      await firebaseUser.reload();
+      const freshUser = auth.currentUser;
+      if (freshUser && freshUser.emailVerified && !user?.emailVerified) {
+        await freshUser.getIdToken(true);
+        setFirebaseUser(freshUser);
+        setUser(buildUserSession(freshUser));
+      }
+      if (freshUser && !freshUser.emailVerified) {
+        setInspectingReport(prevReport);
+        showToast(
+          'Verifikasi email Anda terlebih dahulu sebelum mengubah laporan di cloud.',
+          'error'
+        );
+        return;
+      }
+      await saveReportToFirestore(updated, firebaseUser.uid, true);
+      showToast(`Group pekerjaan diubah ke ${group}.`, 'success');
+    } catch (err) {
+      console.error('Quick update group error:', err);
+      setInspectingReport(prevReport);
+      showToast(
+        getReadableFirestoreError(err, 'Gagal memperbarui group pekerjaan.'),
+        'error'
+      );
+    }
+  };
+
   const handleOpenDataTable = (
     monthFilter?: string,
     yearFilter?: string,
@@ -479,6 +519,7 @@ export function App() {
           report={inspectingReport}
           onClose={() => setInspectingReport(null)}
           onEdit={handleEditReport}
+          onChangeGroup={handleQuickUpdateGroup}
         />
       )}
 

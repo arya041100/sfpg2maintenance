@@ -664,19 +664,23 @@ export function exportSingleReportToPdf(report: MaintenanceReport) {
     head: [
       [
         {
-          content: 'Keterangan Group Pekerjaan (diisi kode)',
+          content: 'Keterangan Group Pekerjaan',
           colSpan: 3,
           styles: { halign: 'center', fontSize: 7.2 },
         },
       ],
     ],
-    body: [
-      ['A : Engine Group', 'F : Roda', 'I : Hydraulic'],
-      ['B : Transmisi & Kopling', 'G : Konstruksi', 'J : Electrik System'],
-      ['C : Chasis & Frame', 'H : Cabin & Body', 'K : Lain - lain'],
-      ['D : Kemudi / Steering', '', ''],
-      ['E : Sistem Rem', '', ''],
-    ],
+    body: (() => {
+      const mark = (code: string, label: string) =>
+        `[${report.group === code ? 'X' : ' '}] ${code} : ${label}`;
+      return [
+        [mark('A', 'Engine Group'), mark('F', 'Roda'), mark('I', 'Hydraulic')],
+        [mark('B', 'Transmisi & Kopling'), mark('G', 'Konstruksi'), mark('J', 'Electrik System')],
+        [mark('C', 'Chasis & Frame'), mark('H', 'Cabin & Body'), mark('K', 'Lain - lain')],
+        [mark('D', 'Kemudi / Steering'), '', ''],
+        [mark('E', 'Sistem Rem'), '', ''],
+      ];
+    })(),
     theme: 'grid',
     headStyles: {
       fillColor: [241, 245, 249],

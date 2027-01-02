@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Eye,
   EyeOff,
@@ -34,6 +34,8 @@ interface LoginViewProps {
 
 function mapFirebaseAuthError(error: unknown): string {
   if (error instanceof FirebaseError) {
+    const currentHost =
+      typeof window !== 'undefined' ? window.location.hostname : '';
     switch (error.code) {
       case 'auth/invalid-credential':
       case 'auth/wrong-password':
@@ -46,19 +48,25 @@ function mapFirebaseAuthError(error: unknown): string {
       case 'auth/weak-password':
         return 'Kata sandi terlalu lemah. Gunakan minimal 6 karakter.';
       case 'auth/operation-not-allowed':
-        return 'Login Email/Password belum diaktifkan di Firebase Console (Authentication → Sign-in method → Email/Password). Silakan gunakan tombol "Masuk Cepat dengan Google" atau aktifkan penyedia Email/Password terlebih dahulu.';
+        return 'Metode login ini belum diaktifkan di Firebase Console (Authentication → Sign-in method).';
       case 'auth/popup-closed-by-user':
         return 'Jendela login Google ditutup sebelum selesai.';
+      case 'auth/cancelled-popup-request':
+        return 'Permintaan login Google sebelumnya dibatalkan. Silakan coba klik sekali lagi.';
       case 'auth/popup-blocked':
-        return 'Pop-up login diblokir oleh browser. Izinkan pop-up untuk melanjutkan.';
+        return 'Pop-up login diblokir oleh browser. Izinkan pop-up atau buka melalui Chrome/Edge (bukan browser bawaan WhatsApp).';
       case 'auth/network-request-failed':
-        return 'Koneksi internet bermasalah. Silakan coba beberapa saat lagi.';
+        return 'Koneksi ke server login terputus atau diblokir jaringan/VPN. Coba aktifkan Secure DNS, ganti koneksi, atau masuk menggunakan Email & Kata Sandi di bawah.';
+      case 'auth/web-storage-unsupported':
+        return 'Browser memblokir penyimpanan sesi. Matikan mode penyamaran ketat / aktifkan cookie lalu muat ulang.';
+      case 'auth/internal-error':
+        return 'Gagal membuka layanan login Google di jaringan ini. Silakan coba lagi atau gunakan Email & Kata Sandi di bawah.';
       case 'auth/too-many-requests':
         return 'Terlalu banyak percobaan. Tunggu sebentar lalu coba kembali.';
       case 'auth/unauthorized-domain':
-        return 'Domain ini belum didaftarkan di Authorized Domains Firebase Authentication.';
+        return `Domain "${currentHost}" belum diizinkan di Firebase Console (Authentication → Settings → Authorized domains).`;
       default:
-        return `Gagal masuk (${error.code}). Silakan coba lagi.`;
+        return `Gagal masuk (${error.code}). Silakan coba lagi atau gunakan Email & Kata Sandi di bawah.`;
     }
   }
   return 'Terjadi kendala saat autentikasi. Silakan coba lagi.';
@@ -128,7 +136,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthNotice }) => {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState('');
+  const [suggestEmailFallback, setSuggestEmailFallback] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
@@ -139,11 +149,13 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthNotice }) => {
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
     setError('');
+    setSuggestEmailFallback(false);
     setSuccessMsg('');
   };
 
   const handleGoogleSignIn = async () => {
     setError('');
+    setSuggestEmailFallback(false);
     setSuccessMsg('');
     setGoogleLoading(true);
     try {
@@ -151,6 +163,18 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthNotice }) => {
       onAuthNotice?.('Berhasil masuk dengan akun Google.');
     } catch (err) {
       setError(mapFirebaseAuthError(err));
+      if (
+        err instanceof FirebaseError &&
+        [
+          'auth/network-request-failed',
+          'auth/popup-blocked',
+          'auth/internal-error',
+          'auth/unauthorized-domain',
+          'auth/web-storage-unsupported',
+        ].includes(err.code)
+      ) {
+        setSuggestEmailFallback(true);
+      }
     } finally {
       setGoogleLoading(false);
     }
@@ -342,7 +366,24 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthNotice }) => {
               className="mb-4 px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-xs sm:text-[13px] text-red-700 flex items-start gap-2 leading-relaxed"
             >
               <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-              <span>{error}</span>
+              <div className="min-w-0 space-y-1.5">
+                <p>{error}</p>
+                {suggestEmailFallback && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      emailInputRef.current?.focus();
+                      emailInputRef.current?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'center',
+                      });
+                    }}
+                    className="inline-flex items-center text-xs font-bold text-orange-700 hover:text-orange-800 underline underline-offset-2 cursor-pointer"
+                  >
+                    Lanjut login dengan Email &amp; Kata Sandi
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
@@ -422,6 +463,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthNotice }) => {
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  ref={emailInputRef}
                   id="auth-email"
                   type="email"
                   value={email}

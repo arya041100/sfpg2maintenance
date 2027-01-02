@@ -3,6 +3,7 @@ import { Check, FileDown, FileSpreadsheet, Pencil, X } from 'lucide-react';
 import {
   DUGAAN_PENYEBAB_OPTIONS,
   GROUP_PEKERJAAN_OPTIONS,
+  GroupPekerjaanCode,
   JENIS_PEKERJAAN_OPTIONS,
   MaintenanceReport,
 } from '../types/report';
@@ -16,6 +17,7 @@ interface ReportDetailModalProps {
   report: MaintenanceReport;
   onClose: () => void;
   onEdit: (report: MaintenanceReport) => void;
+  onChangeGroup?: (report: MaintenanceReport, group: GroupPekerjaanCode) => void;
 }
 
 const CircleBadge: React.FC<{ letter: string }> = ({ letter }) => (
@@ -31,6 +33,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
   report,
   onClose,
   onEdit,
+  onChangeGroup,
 }) => {
   const dimintaRows = Array.from(
     { length: Math.max(5, report.pekerjaanDiminta.length) },
@@ -750,34 +753,55 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
 
             {/* 8. FOOTER: KETERANGAN GROUP PEKERJAAN (NO SIGNATURES) */}
             <div className="text-[10px]">
-              <div className="py-1 text-center font-bold border-b border-slate-900 text-[10.5px]">
-                Keterangan Group Pekerjaan (diisi kode)
+              <div className="py-1.5 text-center font-bold border-b border-slate-900 text-[10.5px] bg-slate-50">
+                Keterangan Group Pekerjaan{onChangeGroup ? ' (klik kotak untuk ceklis)' : ''}
               </div>
               <div className="grid grid-cols-3">
-                <div className="border-r border-slate-900">
-                  {GROUP_PEKERJAAN_OPTIONS.slice(0, 5).map((g, i) => (
-                    <div
-                      key={g.code}
-                      className={`px-2.5 py-0.5 ${i < 4 ? 'border-b border-slate-900' : ''}`}
-                    >
-                      <span className="font-bold">{g.code}</span> : {g.label}
-                    </div>
-                  ))}
-                </div>
-                <div className="border-r border-slate-900">
-                  {GROUP_PEKERJAAN_OPTIONS.slice(5, 8).map((g) => (
-                    <div key={g.code} className="px-2.5 py-0.5 border-b border-slate-900">
-                      <span className="font-bold">{g.code}</span> : {g.label}
-                    </div>
-                  ))}
-                </div>
-                <div>
-                  {GROUP_PEKERJAAN_OPTIONS.slice(8, 11).map((g) => (
-                    <div key={g.code} className="px-2.5 py-0.5 border-b border-slate-900">
-                      <span className="font-bold">{g.code}</span> : {g.label}
-                    </div>
-                  ))}
-                </div>
+                {[
+                  { items: GROUP_PEKERJAAN_OPTIONS.slice(0, 5), borderRight: true },
+                  { items: GROUP_PEKERJAAN_OPTIONS.slice(5, 8), borderRight: true },
+                  { items: GROUP_PEKERJAAN_OPTIONS.slice(8, 11), borderRight: false },
+                ].map((col, colIdx) => (
+                  <div
+                    key={colIdx}
+                    className={col.borderRight ? 'border-r border-slate-900' : ''}
+                  >
+                    {col.items.map((g, i) => {
+                      const checked = report.group === g.code;
+                      const needsBottomBorder = colIdx === 0 ? i < 4 : true;
+                      return (
+                        <label
+                          key={g.code}
+                          className={`w-full px-2.5 py-1.5 flex items-center justify-between gap-2 select-none transition-colors ${
+                            onChangeGroup ? 'cursor-pointer hover:bg-slate-100' : ''
+                          } ${needsBottomBorder ? 'border-b border-slate-900' : ''} ${
+                            checked
+                              ? 'bg-emerald-100/90 font-semibold text-emerald-950 hover:bg-emerald-100'
+                              : ''
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={!onChangeGroup}
+                              onChange={() => onChangeGroup?.(report, g.code)}
+                              className="w-3.5 h-3.5 rounded-[3px] accent-emerald-700 cursor-pointer shrink-0 disabled:cursor-default"
+                            />
+                            <span className="truncate">
+                              <span className="font-bold">{g.code}</span> : {g.label}
+                            </span>
+                          </span>
+                          {checked && (
+                            <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-800 shrink-0">
+                              Dipilih
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
             </div>
           </div>
