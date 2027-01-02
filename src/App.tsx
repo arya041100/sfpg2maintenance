@@ -1,17 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Menu,
   Plus,
   CheckCircle2,
   AlertCircle,
   Loader2,
-  MailWarning,
   Database,
-  RefreshCw,
 } from 'lucide-react';
 import {
   onAuthStateChanged,
-  sendEmailVerification,
   signOut,
   User,
 } from 'firebase/auth';
@@ -25,6 +22,18 @@ import {
   seedStarterReportsToFirestore,
   subscribeReports,
 } from './services/reportService';
+import {
+  buildUserSessionFromProxy,
+  isProxyAvailable,
+  loadProxySession,
+  ProxyAuthSession,
+  proxyDeleteReport,
+  proxyEnsureUserProfile,
+  proxyListReports,
+  proxySaveReport,
+  proxySeedStarterReports,
+  saveProxySession,
+} from './services/proxyClient';
 import { GroupPekerjaanCode, MaintenanceReport, UserSession } from './types/report';
 import { LoginView } from './components/LoginView';
 import { ActivePage, Sidebar } from './components/Sidebar';
@@ -37,13 +46,13 @@ import { DatePickerButton } from './components/DatePickerButton';
 export function App() {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [proxySession, setProxySession] = useState<ProxyAuthSession | null>(null);
   const [user, setUser] = useState<UserSession | null>(null);
   const [reports, setReports] = useState<MaintenanceReport[]>([]);
   const [reportsLoaded, setReportsLoaded] = useState(false);
   const [seeding, setSeeding] = useState(false);
-  const [resendingVerify, setResendingVerify] = useState(false);
-  const [checkingVerify, setCheckingVerify] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const pendingRegisterNameRef = useRef<string | null>(null);
 
   const [activePage, setActivePage] = useState<ActivePage>('dashboard');
   const [editingReport, setEditingReport] = useState<MaintenanceReport | null>(null);
@@ -72,18 +81,37 @@ export function App() {
       setFirebaseUser(fbUser);
       setSyncError(null);
       if (fbUser) {
-        setUser(buildUserSession(fbUser));
+        saveProxySession(null);
+        setProxySession(null);
+        const overrideName = pendingRegisterNameRef.current ?? undefined;
+        pendingRegisterNameRef.current = null;
+        setUser(buildUserSession(fbUser, overrideName));
         setAuthReady(true);
         try {
-          const syncedSession = await ensureUserProfile(fbUser);
+          const syncedSession = await ensureUserProfile(fbUser, overrideName);
           setUser(syncedSession);
         } catch (err) {
           console.error('Failed to sync user profile:', err);
-          setSyncError(
-            'Profil akun belum tersinkronisasi ke cloud. Pastikan email sudah terverifikasi.'
-          );
+          setSyncError('Profil akun belum tersinkronisasi ke cloud. Coba periksa koneksi internet.');
         }
       } else {
+        const storedProxy = loadProxySession();
+        if (storedProxy && (await isProxyAvailable())) {
+          setProxySession(storedProxy);
+          setUser(buildUserSessionFromProxy(storedProxy));
+          setAuthReady(true);
+          try {
+            const { session: freshProxy, user: syncedUser } =
+              await proxyEnsureUserProfile(storedProxy);
+            setProxySession(freshProxy);
+            setUser(syncedUser);
+          } catch (err) {
+            console.error('Proxy profile sync error:', err);
+            setSyncError('Profil akun belum tersinkronisasi ke cloud. Coba periksa koneksi internet.');
+          }
+          return;
+        }
+        setProxySession(null);
         setUser(null);
         setReports([]);
         setReportsLoaded(false);
@@ -95,25 +123,57 @@ export function App() {
     return () => unsubscribe();
   }, []);
 
-  // Real-time Firestore listener gated on authReady & signed-in user
+  // Real-time Firestore listener gated on authReady & signed-in user (direct SDK or proxy polling)
   useEffect(() => {
-    if (!authReady || !firebaseUser) return;
-    setReportsLoaded(false);
-    setSyncError(null);
-    const unsubscribe = subscribeReports(
-      firebaseUser,
-      (rows) => {
+    if (!authReady) return;
+    if (firebaseUser) {
+      setReportsLoaded(false);
+      setSyncError(null);
+      const unsubscribe = subscribeReports(
+        firebaseUser,
+        (rows) => {
+          setReports(rows);
+          setReportsLoaded(true);
+        },
+        (err) => {
+          console.error('Report subscription error:', err);
+          setReportsLoaded(true);
+          setSyncError('Gagal memuat sinkronisasi laporan dari Firestore.');
+        }
+      );
+      return () => unsubscribe();
+    }
+
+    if (!proxySession) return;
+    let cancelled = false;
+    const syncProxyReports = async () => {
+      const current = loadProxySession() ?? proxySession;
+      if (!current) return;
+      try {
+        const { session: fresh, reports: rows } = await proxyListReports(current);
+        if (cancelled) return;
+        if (fresh.idToken !== current.idToken) {
+          setProxySession(fresh);
+        }
         setReports(rows);
         setReportsLoaded(true);
-      },
-      (err) => {
-        console.error('Report subscription error:', err);
+        setSyncError(null);
+      } catch (err) {
+        if (cancelled) return;
+        console.error('Proxy report sync error:', err);
         setReportsLoaded(true);
-        setSyncError('Gagal memuat sinkronisasi laporan dari Firestore.');
+        setSyncError('Gagal memuat sinkronisasi laporan melalui proxy server.');
       }
-    );
-    return () => unsubscribe();
-  }, [authReady, firebaseUser?.uid, firebaseUser?.emailVerified]);
+    };
+    void syncProxyReports();
+    const interval = window.setInterval(() => {
+      void syncProxyReports();
+    }, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [authReady, firebaseUser?.uid, firebaseUser?.emailVerified, proxySession?.uid]);
 
   useEffect(() => {
     if (!toast) return;
@@ -126,7 +186,16 @@ export function App() {
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      if (firebaseUser) {
+        await signOut(auth);
+      }
+      saveProxySession(null);
+      setProxySession(null);
+      setUser(null);
+      setReports([]);
+      setReportsLoaded(false);
+      setEditingReport(null);
+      setInspectingReport(null);
       setActivePage('dashboard');
     } catch (err) {
       console.error('Sign out error:', err);
@@ -134,24 +203,35 @@ export function App() {
     }
   };
 
-  const handleSaveReport = async (report: MaintenanceReport, isEdit: boolean) => {
-    if (!firebaseUser) return;
+  const handleProxyLogin = async (session: ProxyAuthSession) => {
+    setProxySession(session);
+    setUser(buildUserSessionFromProxy(session));
+    setSyncError(null);
+    setActivePage('dashboard');
     try {
-      await firebaseUser.reload();
-      const freshUser = auth.currentUser;
-      if (freshUser && freshUser.emailVerified && !user?.emailVerified) {
-        await freshUser.getIdToken(true);
-        setFirebaseUser(freshUser);
-        setUser(buildUserSession(freshUser));
+      const { session: fresh, user: synced } = await proxyEnsureUserProfile(session);
+      setProxySession(fresh);
+      setUser(synced);
+    } catch (err) {
+      console.error('Proxy profile init error:', err);
+    }
+  };
+
+  const refreshProxyReportsNow = async (session: ProxyAuthSession) => {
+    const { session: fresh, reports: rows } = await proxyListReports(session);
+    setProxySession(fresh);
+    setReports(rows);
+  };
+
+  const handleSaveReport = async (report: MaintenanceReport, isEdit: boolean) => {
+    if (!firebaseUser && !proxySession) return;
+    try {
+      if (firebaseUser) {
+        await saveReportToFirestore(report, firebaseUser.uid, isEdit);
+      } else if (proxySession) {
+        const fresh = await proxySaveReport(proxySession, report, isEdit);
+        await refreshProxyReportsNow(fresh);
       }
-      if (freshUser && !freshUser.emailVerified) {
-        showToast(
-          'Verifikasi email Anda terlebih dahulu sebelum menyimpan ke cloud.',
-          'error'
-        );
-        return;
-      }
-      await saveReportToFirestore(report, firebaseUser.uid, isEdit);
       showToast(
         isEdit
           ? `Perubahan laporan ${report.noSpk || report.id} berhasil disinkronkan.`
@@ -170,17 +250,15 @@ export function App() {
   };
 
   const handleDeleteReport = async (id: string) => {
-    if (!firebaseUser) return;
-    if (!firebaseUser.emailVerified) {
-      showToast(
-        'Verifikasi email Anda terlebih dahulu sebelum menghapus laporan.',
-        'error'
-      );
-      return;
-    }
+    if (!firebaseUser && !proxySession) return;
     const found = reports.find((r) => r.id === id);
     try {
-      await deleteReportFromFirestore(id);
+      if (firebaseUser) {
+        await deleteReportFromFirestore(id);
+      } else if (proxySession) {
+        const fresh = await proxyDeleteReport(proxySession, id);
+        await refreshProxyReportsNow(fresh);
+      }
       showToast(`Laporan ${found?.noSpk ?? ''} telah dihapus dari cloud.`, 'success');
     } catch (err) {
       console.error('Delete report error:', err);
@@ -192,10 +270,17 @@ export function App() {
   };
 
   const handleSeedStarterReports = async () => {
-    if (!firebaseUser || !firebaseUser.emailVerified || seeding) return;
+    if ((!firebaseUser && !proxySession) || seeding) return;
     setSeeding(true);
     try {
-      const count = await seedStarterReportsToFirestore(firebaseUser.uid);
+      let count = 0;
+      if (firebaseUser) {
+        count = await seedStarterReportsToFirestore(firebaseUser.uid);
+      } else if (proxySession) {
+        const result = await proxySeedStarterReports(proxySession);
+        count = result.count;
+        await refreshProxyReportsNow(result.session);
+      }
       showToast(`${count} laporan contoh berhasil dimuat ke database cloud.`, 'success');
     } catch (err) {
       console.error('Seed error:', err);
@@ -205,47 +290,6 @@ export function App() {
       );
     } finally {
       setSeeding(false);
-    }
-  };
-
-  const handleResendVerification = async () => {
-    if (!firebaseUser || resendingVerify) return;
-    setResendingVerify(true);
-    try {
-      await sendEmailVerification(firebaseUser);
-      showToast(
-        'Email verifikasi telah dikirim ulang. Cek kotak masuk atau spam.',
-        'success'
-      );
-    } catch (err) {
-      console.error('Resend verification error:', err);
-      showToast('Gagal mengirim ulang email verifikasi. Coba beberapa saat lagi.', 'error');
-    } finally {
-      setResendingVerify(false);
-    }
-  };
-
-  const handleRefreshVerification = async () => {
-    if (!firebaseUser || checkingVerify) return;
-    setCheckingVerify(true);
-    try {
-      await firebaseUser.reload();
-      const updated = auth.currentUser;
-      if (updated && updated.emailVerified) {
-        // Force refresh ID token so Firestore security rules immediately see email_verified: true
-        await updated.getIdToken(true);
-        setFirebaseUser(updated);
-        const synced = await ensureUserProfile(updated);
-        setUser(synced);
-        showToast('Email berhasil terverifikasi! Live Sync aktif.', 'success');
-      } else {
-        showToast('Email belum terverifikasi. Silakan klik link di email Anda.', 'error');
-      }
-    } catch (err) {
-      console.error('Refresh verification error:', err);
-      showToast('Gagal memeriksa status verifikasi email.', 'error');
-    } finally {
-      setCheckingVerify(false);
     }
   };
 
@@ -263,7 +307,7 @@ export function App() {
     report: MaintenanceReport,
     group: GroupPekerjaanCode
   ) => {
-    if (!firebaseUser || report.group === group) return;
+    if ((!firebaseUser && !proxySession) || report.group === group) return;
     const prevReport = report;
     const updated: MaintenanceReport = {
       ...report,
@@ -272,22 +316,12 @@ export function App() {
     };
     setInspectingReport(updated);
     try {
-      await firebaseUser.reload();
-      const freshUser = auth.currentUser;
-      if (freshUser && freshUser.emailVerified && !user?.emailVerified) {
-        await freshUser.getIdToken(true);
-        setFirebaseUser(freshUser);
-        setUser(buildUserSession(freshUser));
+      if (firebaseUser) {
+        await saveReportToFirestore(updated, firebaseUser.uid, true);
+      } else if (proxySession) {
+        const fresh = await proxySaveReport(proxySession, updated, true);
+        await refreshProxyReportsNow(fresh);
       }
-      if (freshUser && !freshUser.emailVerified) {
-        setInspectingReport(prevReport);
-        showToast(
-          'Verifikasi email Anda terlebih dahulu sebelum mengubah laporan di cloud.',
-          'error'
-        );
-        return;
-      }
-      await saveReportToFirestore(updated, firebaseUser.uid, true);
       showToast(`Group pekerjaan diubah ke ${group}.`, 'success');
     } catch (err) {
       console.error('Quick update group error:', err);
@@ -327,8 +361,16 @@ export function App() {
     );
   }
 
-  if (!firebaseUser || !user) {
-    return <LoginView onAuthNotice={showToast} />;
+  if ((!firebaseUser && !proxySession) || !user) {
+    return (
+      <LoginView
+        onAuthNotice={showToast}
+        onPrepareRegisterName={(name) => {
+          pendingRegisterNameRef.current = name;
+        }}
+        onProxyLogin={handleProxyLogin}
+      />
+    );
   }
 
   const pageBreadcrumb =
@@ -408,38 +450,6 @@ export function App() {
 
         {/* Main Workspace Canvas */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1360px] w-full mx-auto space-y-5">
-          {/* Email Verification Gate Notice for Email/Password accounts */}
-          {!firebaseUser.emailVerified && (
-            <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 text-sm text-amber-900 min-w-0">
-                <MailWarning className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <span>
-                  Email <strong>{firebaseUser.email}</strong> belum terverifikasi. Verifikasi email
-                  terlebih dahulu agar dapat menyimpan dan menghapus laporan ke cloud.
-                </span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleResendVerification}
-                  disabled={resendingVerify}
-                  className="h-8 px-3 rounded-lg bg-white border border-amber-300 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                >
-                  {resendingVerify ? 'Mengirim...' : 'Kirim Ulang'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRefreshVerification}
-                  disabled={checkingVerify}
-                  className="h-8 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${checkingVerify ? 'animate-spin' : ''}`} />
-                  <span>Cek Status</span>
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* Sync Error Notice */}
           {syncError && (
             <div
@@ -452,7 +462,6 @@ export function App() {
 
           {/* Optional Starter Seed Banner (Explicit User Action, <= 10 docs) */}
           {reportsLoaded &&
-            firebaseUser.emailVerified &&
             reports.length === 0 &&
             activePage !== 'input' && (
               <div className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">

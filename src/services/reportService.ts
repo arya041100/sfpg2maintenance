@@ -44,9 +44,6 @@ export function getReadableFirestoreError(error: unknown, fallback: string): str
   }
   const lower = raw.toLowerCase();
   if (lower.includes('permission') || lower.includes('permission-denied')) {
-    if (auth.currentUser && !auth.currentUser.emailVerified) {
-      return 'Email belum terverifikasi. Klik link verifikasi di email Anda lalu tekan "Cek Status".';
-    }
     return `Izin database ditolak: ${raw}. Coba keluar lalu masuk ulang.`;
   }
   if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
@@ -231,9 +228,6 @@ export async function ensureUserProfile(
   overrideName?: string
 ): Promise<UserSession> {
   const session = buildUserSession(firebaseUser, overrideName);
-  if (!firebaseUser.emailVerified) {
-    return session;
-  }
 
   const userRef = doc(db, USERS_COLLECTION, firebaseUser.uid);
   const path = `${USERS_COLLECTION}/${firebaseUser.uid}`;

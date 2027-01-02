@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import {
   createUserWithEmailAndPassword,
-  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -23,6 +22,13 @@ import {
 } from 'firebase/auth';
 import { FirebaseError } from 'firebase/app';
 import { auth, googleProvider } from '../firebase';
+import {
+  isProxyAvailable,
+  ProxyAuthSession,
+  proxyRegisterWithEmail,
+  proxySendPasswordReset,
+  proxySignInWithEmail,
+} from '../services/proxyClient';
 import { formatHariTanggalId } from '../utils/exportUtils';
 import { DatePickerButton } from './DatePickerButton';
 
@@ -30,6 +36,8 @@ type AuthMode = 'login' | 'register' | 'reset';
 
 interface LoginViewProps {
   onAuthNotice?: (msg: string) => void;
+  onPrepareRegisterName?: (fullName: string | null) => void;
+  onProxyLogin?: (session: ProxyAuthSession) => void;
 }
 
 function mapFirebaseAuthError(error: unknown): string {
@@ -48,7 +56,7 @@ function mapFirebaseAuthError(error: unknown): string {
       case 'auth/weak-password':
         return 'Kata sandi terlalu lemah. Gunakan minimal 6 karakter.';
       case 'auth/operation-not-allowed':
-        return 'Metode login ini belum diaktifkan di Firebase Console (Authentication → Sign-in method).';
+        return 'Login Email/Password belum diaktifkan. Buka Firebase Console → Authentication → Sign-in method → Email/Password, aktifkan (Enable), lalu Save.';
       case 'auth/popup-closed-by-user':
         return 'Jendela login Google ditutup sebelum selesai.';
       case 'auth/cancelled-popup-request':
@@ -127,7 +135,11 @@ const GoogleIcon: React.FC = () => (
   </svg>
 );
 
-export const LoginView: React.FC<LoginViewProps> = ({ onAuthNotice }) => {
+export const LoginView: React.FC<LoginViewProps> = ({
+  onAuthNotice,
+  onPrepareRegisterName,
+  onProxyLogin,
+}) => {
   const [mode, setMode] = useState<AuthMode>('login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -194,7 +206,19 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthNotice }) => {
     setLoading(true);
     try {
       if (mode === 'reset') {
-        await sendPasswordResetEmail(auth, trimmedEmail);
+        try {
+          await sendPasswordResetEmail(auth, trimmedEmail);
+        } catch (resetErr) {
+          if (
+            resetErr instanceof FirebaseError &&
+            resetErr.code === 'auth/network-request-failed' &&
+            (await isProxyAvailable())
+          ) {
+            await proxySendPasswordReset(trimmedEmail);
+          } else {
+            throw resetErr;
+          }
+        }
         setSuccessMsg(
           'Link reset kata sandi telah dikirim ke email Anda. Periksa kotak masuk atau folder spam.'
         );
@@ -207,8 +231,23 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthNotice }) => {
       }
 
       if (mode === 'login') {
-        await signInWithEmailAndPassword(auth, trimmedEmail, password);
-        onAuthNotice?.('Berhasil masuk dan menyinkronkan data.');
+        try {
+          await signInWithEmailAndPassword(auth, trimmedEmail, password);
+          onAuthNotice?.('Berhasil masuk dan menyinkronkan data.');
+        } catch (loginErr) {
+          if (
+            loginErr instanceof FirebaseError &&
+            loginErr.code === 'auth/network-request-failed' &&
+            onProxyLogin &&
+            (await isProxyAvailable())
+          ) {
+            const proxySess = await proxySignInWithEmail(trimmedEmail, password);
+            onProxyLogin(proxySess);
+            onAuthNotice?.('Berhasil masuk dan menyinkronkan data.');
+          } else {
+            throw loginErr;
+          }
+        }
       } else {
         const trimmedName = fullName.trim();
         if (!trimmedName) {
@@ -219,19 +258,42 @@ export const LoginView: React.FC<LoginViewProps> = ({ onAuthNotice }) => {
           setError('Kata sandi minimal 6 karakter.');
           return;
         }
-        const credential = await createUserWithEmailAndPassword(
-          auth,
-          trimmedEmail,
-          password
-        );
-        await updateProfile(credential.user, { displayName: trimmedName });
-        await sendEmailVerification(credential.user).catch(() => {
-          // Non-fatal; user can resend verification banner inside app
-        });
-        onAuthNotice?.('Akun berhasil dibuat. Silakan verifikasi email Anda.');
+        onPrepareRegisterName?.(trimmedName);
+        try {
+          const credential = await createUserWithEmailAndPassword(
+            auth,
+            trimmedEmail,
+            password
+          );
+          await updateProfile(credential.user, { displayName: trimmedName });
+          onAuthNotice?.('Akun berhasil dibuat dan langsung siap digunakan.');
+        } catch (regErr) {
+          if (
+            regErr instanceof FirebaseError &&
+            regErr.code === 'auth/network-request-failed' &&
+            onProxyLogin &&
+            (await isProxyAvailable())
+          ) {
+            const proxySess = await proxyRegisterWithEmail(
+              trimmedName,
+              trimmedEmail,
+              password
+            );
+            onPrepareRegisterName?.(null);
+            onProxyLogin(proxySess);
+            onAuthNotice?.('Akun berhasil dibuat dan langsung siap digunakan.');
+          } else {
+            onPrepareRegisterName?.(null);
+            throw regErr;
+          }
+        }
       }
     } catch (err) {
-      setError(mapFirebaseAuthError(err));
+      if (err instanceof Error && !(err instanceof FirebaseError)) {
+        setError(err.message);
+      } else {
+        setError(mapFirebaseAuthError(err));
+      }
     } finally {
       setLoading(false);
     }
